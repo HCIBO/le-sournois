@@ -1,0 +1,15 @@
+authorized: true
+engagement: "ACME mobile pentest - SOW-2026-001"
+
+scope:
+  allow:
+    - "*.example.com"
+    - "*.example.net"
+  deny:
+    - "admin.example.com"
+
+rate:
+  per_host_rps: 5
+  global_rps: 20
+
+context_store: ".sournois/jar.json"

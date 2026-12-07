@@ -1,0 +1,5 @@
+mitmproxy>=12
+frida>=17
+frida-tools
+playwright>=1.40
+PyYAML>=6

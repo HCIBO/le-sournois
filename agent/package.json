@@ -1,0 +1,11 @@
+{
+  "name": "sournois-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/harvest.js",
+  "dependencies": {
+    "frida-java-bridge": "^7.1.0",
+    "frida-objc-bridge": "^8.0.6"
+  }
+}

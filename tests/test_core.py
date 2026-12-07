@@ -1,0 +1,132 @@
+from __future__ import annotations
+
+import time
+
+from sournois.config import Scope, RateLimiter, Config, ConfigError, load_config
+from sournois.context import TrustedContext, ContextStore
+from sournois import waf
+
+
+def test_scope_allow_deny():
+    s = Scope(allow=["*.example.com", "www.example.net"], deny=["admin.example.com"])
+    assert s.allows("www.example.com")
+    assert s.allows("www.example.net")
+    assert not s.allows("evil.com")
+    assert not s.allows("admin.example.com")
+    assert not s.allows("")
+
+def test_scope_empty_means_unrestricted():
+    s = Scope()
+    assert s.unrestricted()
+    assert s.allows("anything.com") and s.allows("api.whatever.io")
+    assert not s.allows("")
+
+def test_scope_star_is_unrestricted_but_deny_still_wins():
+    s = Scope(allow=["*"], deny=["admin.example.com"])
+    assert s.unrestricted()
+    assert s.allows("www.example.com")
+    assert not s.allows("admin.example.com")
+
+
+def test_rate_per_host_cap():
+    rl = RateLimiter(per_host_rps=3, global_rps=100)
+    ok = [rl.allow("a.com") for _ in range(5)]
+    assert ok[:3] == [True, True, True]
+    assert ok[3] is False and ok[4] is False
+
+def test_rate_global_cap_across_hosts():
+    rl = RateLimiter(per_host_rps=100, global_rps=2)
+    assert rl.allow("a.com") and rl.allow("b.com")
+    assert rl.allow("c.com") is False
+
+def test_rate_window_recovers():
+    rl = RateLimiter(per_host_rps=2, global_rps=100, window=1.0)
+    assert rl.allow("a.com") and rl.allow("a.com")
+    assert rl.allow("a.com") is False
+    time.sleep(1.05)
+    assert rl.allow("a.com") is True
+
+
+def test_require_authorized_gate():
+    c = Config(authorized=False, engagement="x", scope=Scope(allow=["a.com"]))
+    try:
+        c.require_authorized(); assert False, "should refuse unauthorized"
+    except ConfigError:
+        pass
+    c = Config(authorized=True, engagement="", scope=Scope(allow=["a.com"]))
+    try:
+        c.require_authorized(); assert False, "should refuse missing engagement"
+    except ConfigError:
+        pass
+    Config(authorized=True, engagement="SOW-1", scope=Scope(allow=[])).require_authorized()
+    Config(authorized=True, engagement="SOW-1", scope=Scope(allow=["a.com"])).require_authorized()
+
+def test_load_config(tmp_path):
+    p = tmp_path / "c.yaml"
+    p.write_text(
+        "authorized: true\nengagement: SOW-42\n"
+        "scope:\n  allow: ['*.example.com']\n  deny: ['x.example.com']\n"
+        "rate:\n  per_host_rps: 7\n  global_rps: 30\n")
+    c = load_config(p)
+    assert c.authorized and c.engagement == "SOW-42"
+    assert c.scope.allows("a.example.com") and not c.scope.allows("x.example.com")
+    assert c.rate.per_host == 7 and c.rate.global_ == 30
+
+
+def test_context_expiry_and_match():
+    c = TrustedContext(domain="example.com", cookies={"reese84": "abc"}, ttl_seconds=100)
+    assert c.matches("www.example.com") and c.matches("example.com")
+    assert not c.matches("notexample.com") and not c.matches("example.com.evil.com")
+    assert not c.expired(now=c.acquired_at + 50)
+    assert c.expired(now=c.acquired_at + 100)
+
+def test_context_cookie_header_and_roundtrip():
+    c = TrustedContext(domain="x.com", cookies={"a": "1", "b": "2"}, user_agent="UA/1",
+                       vendor="cloudflare", source="browser")
+    assert c.cookie_header() == "a=1; b=2"
+    assert TrustedContext.from_dict(c.to_dict()).to_dict() == c.to_dict()
+
+
+def test_store_most_specific_wins():
+    s = ContextStore()
+    s.add(TrustedContext(domain="example.com", cookies={"x": "root"}))
+    s.add(TrustedContext(domain="api.example.com", cookies={"x": "api"}))
+    assert s.get_for_host("api.example.com").cookies["x"] == "api"
+    assert s.get_for_host("www.example.com").cookies["x"] == "root"
+    assert s.get_for_host("other.com") is None
+
+def test_store_skips_expired_and_persists(tmp_path):
+    jar = tmp_path / "jar.json"
+    s = ContextStore(jar)
+    s.add(TrustedContext(domain="x.com", cookies={"a": "1"}, ttl_seconds=100,
+                         acquired_at=time.time() - 200))
+    assert s.get_for_host("x.com") is None
+    assert s.get_for_host("x.com", include_expired=True) is not None
+    assert jar.exists()
+    assert ContextStore(jar).get_for_host("x.com", include_expired=True) is not None
+
+
+def test_fingerprint_imperva():
+    v = waf.fingerprint(403, {"X-CDN": "Imperva", "X-Iinfo": "1-2-3"},
+                        "Request unsuccessful. Incapsula incident ID: 1",
+                        set_cookie_names=["visid_incap_123", "incap_ses_1_123"])
+    assert v and v[0] == "imperva"
+
+def test_fingerprint_cloudflare_and_challenge():
+    hdr = {"Server": "cloudflare", "CF-RAY": "abc"}
+    body = "Just a moment... /cdn-cgi/challenge-platform cf_chl_opt"
+    assert "cloudflare" in waf.fingerprint(503, hdr, body)
+    assert waf.is_challenge(503, hdr, body)
+    assert not waf.is_challenge(200, {"Server": "cloudflare", "CF-RAY": "x"}, "<html>real content</html>")
+
+def test_fingerprint_f5_akamai_datadome():
+    assert "f5" in waf.fingerprint(403, {"Server": "BigIP"}, "The requested URL was rejected support ID")
+    assert "akamai" in waf.fingerprint(403, {"Server": "AkamaiGHost"}, "Access Denied",
+                                       set_cookie_names=["ak_bmsc"])
+    assert "datadome" in waf.fingerprint(403, {"X-DataDome": "protected"}, "geo.captcha-delivery.com")
+
+def test_clearance_cookie_names():
+    assert "cf_clearance" in waf.clearance_cookies("cloudflare")
+    assert waf.relevant_cookie("incap_ses_9_123")
+    assert waf.relevant_cookie("cf_clearance")
+    assert not waf.relevant_cookie("random_analytics_id")

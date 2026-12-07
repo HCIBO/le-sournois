@@ -1,0 +1,14 @@
+.sournois/
+*.jar.json
+jar-*.json
+bridge_traffic.jsonl
+scope-*.yaml
+.venv/
+__pycache__/
+*.pyc
+agent/node_modules
+.cache/
+.DS_Store
+*.egg-info/
+build/
+dist/
