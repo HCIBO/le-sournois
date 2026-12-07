@@ -1,4 +1,6 @@
-# Le Sournois
+<p align="center">
+  <img src="docs/img/logo.svg" alt="Le Sournois" width="720">
+</p>
 
 Trusted-client-context harness for **authorized** mobile and web penetration testing. Version 0.4.0.
 

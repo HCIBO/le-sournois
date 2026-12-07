@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 200" width="940" height="200" role="img" aria-label="Le Sournois">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1e293b"/>
+      <stop offset="1" stop-color="#0b1220"/>
+    </linearGradient>
+    <linearGradient id="fur" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f59e0b"/>
+      <stop offset="1" stop-color="#d97706"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="0" y="0" width="940" height="200" rx="28" fill="#0d1117"/>
+  <g transform="translate(20,20)">
+    <rect x="0" y="0" width="160" height="160" rx="38" fill="url(#bg)"/>
+    <g transform="translate(80,80) scale(0.62) translate(-128,-128)">
+      <g fill="none" stroke="#334155" stroke-width="7" stroke-linecap="round" opacity="0.9">
+        <path d="M40 150 A 92 92 0 0 1 60 96"/>
+        <path d="M216 150 A 92 92 0 0 0 196 96"/>
+      </g>
+      <path d="M72 58 L116 92 L70 112 Z" fill="url(#fur)"/>
+      <path d="M184 58 L140 92 L186 112 Z" fill="url(#fur)"/>
+      <path d="M80 70 L104 92 L80 104 Z" fill="#0b1220" opacity="0.35"/>
+      <path d="M176 70 L152 92 L176 104 Z" fill="#0b1220" opacity="0.35"/>
+      <path d="M72 96 L184 96 L166 150 L128 198 L90 150 Z" fill="url(#fur)"/>
+      <path d="M104 150 L128 140 L152 150 L128 198 Z" fill="#f8fafc"/>
+      <path d="M90 150 L104 150 L128 198 Z" fill="#fde9c8"/>
+      <path d="M166 150 L152 150 L128 198 Z" fill="#fde9c8"/>
+      <path d="M96 120 L120 128 L104 136 Z" fill="#0b1220"/>
+      <path d="M160 120 L136 128 L152 136 Z" fill="#0b1220"/>
+      <circle cx="128" cy="186" r="7" fill="#0b1220"/>
+    </g>
+  </g>
+
+  <g transform="translate(214,0)">
+    <text x="0" y="104" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="68" font-weight="700" fill="#e2e8f0">Le <tspan fill="#f59e0b">Sournois</tspan></text>
+    <text x="2" y="146" font-family="'Segoe UI',Helvetica,Arial,sans-serif" font-size="24" font-weight="400" fill="#94a3b8">trusted-client-context harness for authorized pentesting</text>
+  </g>
+</svg>
