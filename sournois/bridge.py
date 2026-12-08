@@ -97,6 +97,21 @@ class AppBridge:
             print("[bridge] WARNING: no app client captured yet. Use the app on the device "
                   "to trigger a network request, then try again.", file=sys.stderr)
 
+    def stop(self):
+        with self._lock:
+            script, self._script = self._script, None
+            pid, self._pid = self._pid, None
+            try:
+                if script is not None:
+                    script.unload()
+            except Exception:
+                pass
+            if pid is not None and not self.attach_mode:
+                try:
+                    D.get_frida_device(self.device_id).kill(pid)
+                except Exception:
+                    pass
+
     def _resolve_pid(self, dev):
         try:
             for app in dev.enumerate_applications():
@@ -466,18 +481,34 @@ def serve(args):
 
     bridge = AppBridge(package=args.package, device_id=args.device, domain=args.domain,
                        log_path=log_path, mode=args.mode, attach=getattr(args, "attach", False))
-    bridge.start()
-
     follow = (args.mode == "clean") and not getattr(args, "no_follow", False)
     handler = make_handler(bridge, guard, follow=follow)
     addr = (args.bind, args.port)
+    try:
+        server = ThreadingHTTPServer(addr, handler)
+    except OSError as e:
+        print(f"refusing: cannot listen on {addr[0]}:{addr[1]} — {e}", file=sys.stderr)
+        print("  the port is already in use. Stop the other instance, or pass --port <n>.",
+              file=sys.stderr)
+        return 2
+    try:
+        bridge.start()
+    except Exception as e:
+        server.server_close()
+        bridge.stop()
+        print(f"refusing: could not start the app bridge — {e}", file=sys.stderr)
+        return 2
+
     print(f"\n[le-sournois] mobile bridge on http://{addr[0]}:{addr[1]}", file=sys.stderr)
     print(f"  Burp Repeater: target {addr[0]}:{addr[1]}, HTTPS OFF, keep the real Host header", file=sys.stderr)
     print(f"  curl: curl http://{addr[0]}:{addr[1]}/<path> -H 'Host: {args.domain}'", file=sys.stderr)
     print(f"  mode={args.mode} follow-redirects={follow} internal-IPs={'allowed' if cfg.allow_internal else 'blocked'}"
           f" | Ctrl-C to stop\n", file=sys.stderr)
     try:
-        ThreadingHTTPServer(addr, handler).serve_forever()
+        server.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        server.server_close()
+        bridge.stop()
     return 0

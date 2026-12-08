@@ -173,3 +173,110 @@ def test_burp_config_only_in_scope_rules():
     assert [s["destination_host"] for s in servers] == ["*.example.com", "*.example.net"]
     assert all(s["enabled"] and s["proxy_host"] == "127.0.0.1" and s["proxy_port"] == 8899
                for s in servers)
+
+
+def test_port_in_use_detects_busy_and_free():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    try:
+        assert U.port_in_use("127.0.0.1", port)
+    finally:
+        s.close()
+    assert U.port_in_use("127.0.0.1", port) is None
+
+
+def test_ready_banner_printed_once_in_running(capsys):
+    addon = U.TransportAddon(FakeTransport(), None, follow=True, ready_msg="READY-LINE")
+    addon.running()
+    addon.running()
+    assert capsys.readouterr().err.count("READY-LINE") == 1
+
+
+def test_bridge_stop_is_safe_noop_when_not_started():
+    from sournois.bridge import AppBridge
+    AppBridge(package="x", device_id=None, domain="x", mode="clean", attach=False).stop()
+
+
+class _FakeBridge:
+    instances = []
+
+    def __init__(self, **kw):
+        self.started = self.stopped = False
+        _FakeBridge.instances.append(self)
+
+    def start(self):
+        self.started = True
+
+    def stop(self):
+        self.stopped = True
+
+
+def _upstream_args(tmp_path, port):
+    import argparse
+    cfg = tmp_path / "scope.yaml"
+    cfg.write_text('authorized: true\nengagement: "test"\nscope:\n  allow: []\n'
+                   f'context_store: "{tmp_path}/state/jar.json"\n')
+    return argparse.Namespace(config=str(cfg), domain=PUBLIC, package="x", device=None,
+                              mode="clean", attach=False, no_follow=False, burp_host=None,
+                              bind="127.0.0.1", port=port)
+
+
+def test_busy_port_refuses_before_spawning_app(tmp_path, monkeypatch):
+    monkeypatch.setattr(U, "AppBridge", _FakeBridge)
+    monkeypatch.setattr(U, "DEFAULT_CONFDIR", tmp_path / "mitm")
+    _FakeBridge.instances.clear()
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    s.listen()
+    try:
+        assert U.serve_upstream(_upstream_args(tmp_path, s.getsockname()[1])) == 2
+    finally:
+        s.close()
+    assert _FakeBridge.instances == []
+
+
+def test_proxy_start_failure_cleans_up_app(tmp_path, monkeypatch):
+    monkeypatch.setattr(U, "AppBridge", _FakeBridge)
+    monkeypatch.setattr(U, "DEFAULT_CONFDIR", tmp_path / "mitm")
+    monkeypatch.setattr(U, "port_in_use", lambda b, p: None)
+    _FakeBridge.instances.clear()
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    s.listen()
+    try:
+        assert U.serve_upstream(_upstream_args(tmp_path, s.getsockname()[1])) == 2
+    finally:
+        s.close()
+    (b,) = _FakeBridge.instances
+    assert b.started and b.stopped
+
+
+def test_direct_bridge_busy_port_refuses_before_spawning_app(tmp_path, monkeypatch):
+    from sournois import bridge as B
+    monkeypatch.setattr(B, "AppBridge", _FakeBridge)
+    _FakeBridge.instances.clear()
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    s.listen()
+    try:
+        assert B.serve(_upstream_args(tmp_path, s.getsockname()[1])) == 2
+    finally:
+        s.close()
+    assert all(not b.started for b in _FakeBridge.instances)
+
+
+def test_browser_bridge_busy_port_refuses_before_launching(tmp_path, monkeypatch):
+    from sournois import browser_bridge as BB
+    monkeypatch.setattr(BB, "BrowserBridge", _FakeBridge)
+    _FakeBridge.instances.clear()
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    s.listen()
+    args = _upstream_args(tmp_path, s.getsockname()[1])
+    args.headful = False
+    try:
+        assert BB.serve_browser(args) == 2
+    finally:
+        s.close()
+    assert all(not b.started for b in _FakeBridge.instances)

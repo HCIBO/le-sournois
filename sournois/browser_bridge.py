@@ -171,17 +171,31 @@ def serve_browser(args):
 
     bridge = BrowserBridge(domain=args.domain, headless=not getattr(args, "headful", False),
                            log_path=log_path)
-    bridge.start()
-
     handler = make_handler(bridge, guard, follow=False)
     addr = (args.bind, args.port)
+    try:
+        server = HTTPServer(addr, handler)
+    except OSError as e:
+        print(f"refusing: cannot listen on {addr[0]}:{addr[1]} — {e}", file=sys.stderr)
+        print("  the port is already in use. Stop the other instance, or pass --port <n>.",
+              file=sys.stderr)
+        return 2
+    try:
+        bridge.start()
+    except Exception as e:
+        server.server_close()
+        bridge.stop()
+        print(f"refusing: could not start the browser bridge — {e}", file=sys.stderr)
+        return 2
+
     print(f"\n[le-sournois] browser bridge on http://{addr[0]}:{addr[1]}", file=sys.stderr)
     print(f"  curl: curl http://{addr[0]}:{addr[1]}/<path> -H 'Host: {args.domain}'", file=sys.stderr)
     print(f"  (single-threaded; requests go through the live browser) Ctrl-C to stop\n", file=sys.stderr)
     try:
-        HTTPServer(addr, handler).serve_forever()
+        server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        server.server_close()
         bridge.stop()
     return 0

@@ -213,6 +213,7 @@ A traffic log (JSONL, owner-only) is written next to `context_store`.
 | Symptom | Cause / fix |
 |---|---|
 | `refusing to start: set authorized: true` | `authorized` is not `true` in the config. |
+| `refusing: cannot listen on 127.0.0.1:8899` | Another instance (often a previous bridge) holds the port. Stop it, or pass `--port <n>` and use that port in Burp. |
 | `refusing: <host> -> out-of-scope` | Host not matched by `scope.allow` (or hit `scope.deny`). |
 | `refusing: <host> -> resolves-to-internal-ip` | Host resolves to a private/loopback/metadata address. Use `allow_internal: true` only for internal engagements. |
 | `no app client captured yet` | The app hasn't made an OkHttp request yet. Open a screen that calls the API, then retry. |
@@ -225,9 +226,11 @@ A traffic log (JSONL, owner-only) is written next to `context_store`.
 
 ## 11. Device integration tests
 
-Against an app and host you are authorized to test:
+Install the test dependency once, then run against an app and host you are
+authorized to test:
 
 ```bash
+pip install -e ".[dev]"   # installs pytest
 LESOURNOIS_DEVICE=<adb-serial> \
 LESOURNOIS_PACKAGE=com.example.app \
 LESOURNOIS_HOST=api.example.com \

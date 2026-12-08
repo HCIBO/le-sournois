@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "le-sournois"
-version = "0.4.0"
+version = "0.4.1"
 description = "Trusted-client-context harness for authorized mobile and web penetration testing"
 readme = "README.md"
 license = "MIT"
@@ -16,6 +16,9 @@ dependencies = [
     "playwright>=1.40",
     "PyYAML>=6",
 ]
+
+[project.optional-dependencies]
+dev = ["pytest"]
 
 [project.scripts]
 le-sournois = "sournois.cli:main"

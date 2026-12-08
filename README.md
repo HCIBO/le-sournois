@@ -181,6 +181,7 @@ error detail when a request fails.
 ## Tests
 
 ```bash
+pip install -e ".[dev]"   # installs pytest
 python -m pytest -q
 ```
 

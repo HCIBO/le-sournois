@@ -3,6 +3,8 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+import logging
+import socket
 import sys
 import time
 from pathlib import Path
@@ -21,12 +23,18 @@ def _text_response(status: int, text: str, headers: list[tuple[str, str]]):
 
 
 class TransportAddon:
-    def __init__(self, bridge, guard, follow: bool = True):
+    def __init__(self, bridge, guard, follow: bool = True, ready_msg: str | None = None):
         self.bridge = bridge
         self.guard = guard
         self.follow = follow
+        self.ready_msg = ready_msg
         self.via = getattr(bridge, "transport_label", "MOBILE/OkHttp")
         self.tls = getattr(bridge, "tls_label", "app-network-stack")
+
+    def running(self) -> None:
+        if self.ready_msg:
+            print(self.ready_msg, file=sys.stderr)
+            self.ready_msg = None
 
     def _refuse(self, flow, status: int, reason: str, t0: float) -> None:
         ms = int((time.time() - t0) * 1000)
@@ -126,12 +134,29 @@ def harden_options(opts) -> None:
     opts.update(connection_strategy="lazy", upstream_cert=False, body_size_limit="32m")
 
 
-async def _run(bridge, guard, follow, bind, port, confdir):
+def port_in_use(bind: str, port: int) -> str | None:
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        s.bind((bind, port))
+        return None
+    except OSError as e:
+        return str(e)
+    finally:
+        s.close()
+
+
+async def _run(bridge, guard, follow, bind, port, confdir, ready_msg=None):
     from mitmproxy.tools.dump import DumpMaster
     m = DumpMaster(make_options(bind, port, confdir), with_termlog=False, with_dumper=False)
     harden_options(m.options)
-    m.addons.add(TransportAddon(bridge, guard, follow))
-    await m.run()
+    m.addons.add(TransportAddon(bridge, guard, follow, ready_msg=ready_msg))
+    handler = logging.StreamHandler(sys.stderr)
+    handler.setLevel(logging.ERROR)
+    logging.getLogger("mitmproxy").addHandler(handler)
+    try:
+        await m.run()
+    finally:
+        logging.getLogger("mitmproxy").removeHandler(handler)
 
 
 def serve_upstream(args) -> int:
@@ -147,31 +172,51 @@ def serve_upstream(args) -> int:
         print(f"refusing: {args.domain} -> {v.reason}", file=sys.stderr)
         return 2
 
+    bind_err = port_in_use(args.bind, args.port)
+    if bind_err:
+        print(f"refusing: cannot listen on {args.bind}:{args.port} — {bind_err}", file=sys.stderr)
+        print("  the port is already in use. Stop the other instance "
+              "(e.g. a previous bridge), or pass --port <n>.", file=sys.stderr)
+        return 2
+
     state_dir = Path(cfg.context_store).parent if cfg.context_store else Path(".sournois")
     ensure_private_dir(state_dir)
     log_path = str(state_dir / "bridge_traffic.jsonl")
     confdir = DEFAULT_CONFDIR
     ensure_private_dir(confdir)
 
-    bridge = AppBridge(package=args.package, device_id=args.device, domain=args.domain,
-                       log_path=log_path, mode=args.mode, attach=getattr(args, "attach", False))
-    bridge.start()
-
     follow = (args.mode == "clean") and not getattr(args, "no_follow", False)
     burp_host = getattr(args, "burp_host", None) or "127.0.0.1"
     burp_file = write_burp_config(cfg, burp_host, args.port, state_dir / "burp-upstream.json")
 
-    print(f"\n[le-sournois] upstream proxy on {args.bind}:{args.port}  (mode={args.mode}, "
-          f"follow-redirects={follow})", file=sys.stderr)
-    print("  Burp: Settings > Network > Connections > Upstream proxy servers > Add", file=sys.stderr)
+    bridge = AppBridge(package=args.package, device_id=args.device, domain=args.domain,
+                       log_path=log_path, mode=args.mode, attach=getattr(args, "attach", False))
+
+    lines = [f"\n[le-sournois] upstream proxy on {args.bind}:{args.port}  (mode={args.mode}, "
+             f"follow-redirects={follow})",
+             "  Burp: Settings > Network > Connections > Upstream proxy servers > Add"]
     patterns = cfg.scope.allow if not cfg.scope.unrestricted() else ["*  (all app traffic — no scope list)"]
     for p in patterns:
-        print(f"      destination host: {p:40}  proxy: {burp_host}:{args.port}", file=sys.stderr)
-    print(f"  or import: Settings > (top) User settings > Import  <- {burp_file.resolve()}",
-          file=sys.stderr)
-    print("  then use Burp normally: Proxy / Repeater / Intruder. Ctrl-C to stop.\n", file=sys.stderr)
+        lines.append(f"      destination host: {p:40}  proxy: {burp_host}:{args.port}")
+    lines.append(f"  or import: Settings > (top) User settings > Import  <- {burp_file.resolve()}")
+    lines.append("  then use Burp normally: Proxy / Repeater / Intruder. Ctrl-C to stop.\n")
+    ready_msg = "\n".join(lines)
+
     try:
-        asyncio.run(_run(bridge, guard, follow, args.bind, args.port, confdir))
+        bridge.start()
+    except Exception as e:
+        print(f"refusing: could not start the app bridge — {e}", file=sys.stderr)
+        bridge.stop()
+        return 2
+
+    try:
+        asyncio.run(_run(bridge, guard, follow, args.bind, args.port, confdir, ready_msg=ready_msg))
     except KeyboardInterrupt:
         pass
+    except SystemExit:
+        print(f"refusing: the upstream proxy could not start on {args.bind}:{args.port} "
+              "(see the error above). If the port is busy, pass --port <n>.", file=sys.stderr)
+        return 2
+    finally:
+        bridge.stop()
     return 0
