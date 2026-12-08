@@ -42,11 +42,21 @@ Check your host Frida version with `frida --version`, then put the matching
 
 ## 3. Install
 
-System packages (Debian / Kali / Ubuntu):
+System packages on Debian / Kali / Ubuntu:
 
 ```bash
 sudo apt install python3 python3-venv python3-pip nodejs npm adb
 ```
+
+On macOS (with [Homebrew](https://brew.sh)):
+
+```bash
+brew install python node
+brew install --cask android-platform-tools
+```
+
+macOS ships an older system `python3`; if `install.sh` reports Python < 3.10, run
+it with Homebrew's: `PYTHON=$(brew --prefix)/bin/python3 ./install.sh`.
 
 Clone and install:
 
@@ -243,8 +253,8 @@ A traffic log (JSONL, owner-only) is written next to `context_store`.
 |---|---|
 | `refusing to start: set authorized: true` | `authorized` is not `true` in the config. |
 | `le-sournois: command not found` | The virtualenv is not active in this terminal. `cd le-sournois && source .venv/bin/activate`, or use `./sournois.sh <command>`. |
-| `error: externally-managed-environment` on `pip install` | pip ran outside the virtualenv (usually because `python3 -m venv` failed). Install `python3-venv`, then run `./install.sh`. |
-| `ensurepip is not available` / venv creation fails | `sudo apt install python3-venv`, then `./install.sh`. |
+| `error: externally-managed-environment` on `pip install` | pip ran outside the virtualenv (usually because `python3 -m venv` failed). Install `python3-venv` (macOS: `brew install python`), then run `./install.sh`. |
+| `ensurepip is not available` / venv creation fails | `sudo apt install python3-venv` (macOS: `brew install python`), then `./install.sh`. |
 | `refusing: cannot listen on 127.0.0.1:8899` | Another instance (often a previous bridge) holds the port. Stop it, or pass `--port <n>` and use that port in Burp. |
 | `refusing: <host> -> out-of-scope` | Host not matched by `scope.allow` (or hit `scope.deny`). |
 | `refusing: <host> -> resolves-to-internal-ip` | Host resolves to a private/loopback/metadata address. Use `allow_internal: true` only for internal engagements. |

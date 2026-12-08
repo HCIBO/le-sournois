@@ -38,11 +38,21 @@ passes the scope guard; nothing leaves the harness unless it is in scope.
 Requirements: Python 3.10+, Node.js 18+, `adb`, and a rooted Android device or
 emulator running `frida-server` (matching your host Frida version).
 
-On Debian / Kali / Ubuntu, install the system packages first:
+Install the system packages first. On Debian / Kali / Ubuntu:
 
 ```bash
 sudo apt install python3 python3-venv python3-pip nodejs npm adb
 ```
+
+On macOS (with [Homebrew](https://brew.sh)):
+
+```bash
+brew install python node
+brew install --cask android-platform-tools
+```
+
+macOS ships an older system `python3`; if `install.sh` reports Python < 3.10, run
+it with Homebrew's: `PYTHON=$(brew --prefix)/bin/python3 ./install.sh`.
 
 Then:
 
