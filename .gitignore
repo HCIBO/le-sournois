@@ -2,6 +2,7 @@
 *.jar.json
 jar-*.json
 bridge_traffic.jsonl
+scope.yaml
 scope-*.yaml
 .venv/
 __pycache__/

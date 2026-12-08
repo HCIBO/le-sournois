@@ -93,11 +93,14 @@ Run each line separately; if `python3 -m venv` fails, install `python3-venv` fir
 
 ## Quick start (upstream proxy)
 
-1. Write an engagement config (see [Configuration](#configuration)):
+1. Write an engagement config (see [Configuration](#configuration)). Pick one:
 
    ```bash
-   cp scope.example.yaml scope.yaml
+   cp scope.example.yaml scope.yaml               # only the hosts you list
+   cp scope.all-traffic.example.yaml scope.yaml   # all of the app's traffic; narrow it later
    ```
+
+   Edit `engagement` in the copy to name your authorization.
 
 2. Start the bridge as an upstream proxy (the app is spawned; add `--attach` to
    use an app that is already running):

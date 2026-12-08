@@ -130,3 +130,15 @@ def test_clearance_cookie_names():
     assert waf.relevant_cookie("incap_ses_9_123")
     assert waf.relevant_cookie("cf_clearance")
     assert not waf.relevant_cookie("random_analytics_id")
+
+
+def test_shipped_all_traffic_example_is_unrestricted_but_blocks_internal():
+    from pathlib import Path
+    from sournois.config import load_config
+    cfg = load_config(str(Path(__file__).resolve().parent.parent / "scope.all-traffic.example.yaml"))
+    cfg.require_authorized()
+    assert cfg.scope.unrestricted()
+    guard = cfg.guard()
+    assert guard.check("93.184.216.34", count=False)
+    assert not guard.check("127.0.0.1", count=False)
+    assert not guard.check("169.254.169.254", count=False)

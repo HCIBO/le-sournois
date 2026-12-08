@@ -125,6 +125,11 @@ align the device `frida-server` with your host `frida --version`.
 
 ## 5. Write an engagement config
 
+Two starting points ship with the repo. Copy one to `scope.yaml` and set
+`engagement` to name your authorization.
+
+**Only the hosts you list** (`scope.example.yaml`):
+
 ```bash
 cp scope.example.yaml scope.yaml
 ```
@@ -141,6 +146,30 @@ rate:
 context_store: ".sournois/jar.json"
 ```
 
+**All of the app's traffic, scope decided later** (`scope.all-traffic.example.yaml`):
+
+```bash
+cp scope.all-traffic.example.yaml scope.yaml
+```
+
+```yaml
+authorized: true
+engagement: "ACME mobile pentest - SOW-2026-001"
+scope:
+  allow: ["*"]
+  deny: []
+rate:
+  per_host_rps: 5
+  global_rps: 20
+context_store: ".sournois/jar.json"
+```
+
+Every public host the app talks to goes through. Internal addresses (loopback,
+private ranges, cloud metadata) are still refused unless you set
+`allow_internal: true`, and the rate cap still applies. The generated Burp
+import file then holds a single `*` rule; when you know your scope, replace `*`
+with the in-scope patterns (and add any `deny` entries) and restart the bridge.
+
 - `authorized` **must** be `true`, and `engagement` must name the authorization.
 - `scope.allow` is your choice: list the in-scope hosts, or leave it empty (or
   `["*"]`) to let all of the app's traffic through.
@@ -148,8 +177,8 @@ context_store: ".sournois/jar.json"
 - Set `allow_internal: true` only for an internal-network engagement.
 
 The config and everything under `context_store` can reference real hosts, so keep
-`scope-*.yaml` out of any public repo (the shipped `.gitignore` already excludes
-it).
+`scope.yaml` and `scope-*.yaml` out of any public repo (the shipped `.gitignore`
+already excludes them).
 
 ---
 
