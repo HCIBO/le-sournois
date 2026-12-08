@@ -167,10 +167,11 @@ def serve_upstream(args) -> int:
         print(e, file=sys.stderr)
         return 2
     guard = cfg.guard()
-    v = guard.check(args.domain, count=False)
-    if not v:
-        print(f"refusing: {args.domain} -> {v.reason}", file=sys.stderr)
-        return 2
+    if args.domain:
+        v = guard.check(args.domain, count=False)
+        if not v:
+            print(f"refusing: {args.domain} -> {v.reason}", file=sys.stderr)
+            return 2
 
     bind_err = port_in_use(args.bind, args.port)
     if bind_err:
@@ -189,7 +190,7 @@ def serve_upstream(args) -> int:
     burp_host = getattr(args, "burp_host", None) or "127.0.0.1"
     burp_file = write_burp_config(cfg, burp_host, args.port, state_dir / "burp-upstream.json")
 
-    bridge = AppBridge(package=args.package, device_id=args.device, domain=args.domain,
+    bridge = AppBridge(package=args.package, device_id=args.device, domain=args.domain or "*",
                        log_path=log_path, mode=args.mode, attach=getattr(args, "attach", False))
 
     lines = [f"\n[le-sournois] upstream proxy on {args.bind}:{args.port}  (mode={args.mode}, "

@@ -142,3 +142,43 @@ def test_shipped_all_traffic_example_is_unrestricted_but_blocks_internal():
     assert guard.check("93.184.216.34", count=False)
     assert not guard.check("127.0.0.1", count=False)
     assert not guard.check("169.254.169.254", count=False)
+
+
+def test_bridge_domain_is_optional_for_mobile():
+    from sournois.cli import build_parser
+    args = build_parser().parse_args(["bridge", "-c", "scope.yaml", "--package", "com.example.app",
+                                      "--upstream"])
+    assert args.domain is None and args.upstream
+
+
+def test_browser_bridge_requires_a_domain(capsys):
+    from sournois.cli import build_parser, cmd_bridge
+    args = build_parser().parse_args(["bridge", "-c", "scope.yaml", "--via", "browser"])
+    assert cmd_bridge(args) == 2
+    assert "--via browser needs" in capsys.readouterr().err
+
+
+def test_upstream_without_domain_starts_and_arms_all_hosts(tmp_path, monkeypatch):
+    import argparse
+    from sournois import upstream as U
+    seen = {}
+
+    class FB:
+        def __init__(self, **kw):
+            seen.update(kw)
+
+        def start(self):
+            raise RuntimeError("stop-here")
+
+        def stop(self):
+            pass
+
+    monkeypatch.setattr(U, "AppBridge", FB)
+    monkeypatch.setattr(U, "DEFAULT_CONFDIR", tmp_path / "mitm")
+    cfg = tmp_path / "scope.yaml"
+    cfg.write_text('authorized: true\nengagement: "t"\nscope:\n  allow: ["*"]\n'
+                   f'context_store: "{tmp_path}/s/jar.json"\n')
+    a = argparse.Namespace(config=str(cfg), domain=None, package="x", device=None, mode="clean",
+                           attach=False, no_follow=False, burp_host=None, bind="127.0.0.1", port=0)
+    assert U.serve_upstream(a) == 2
+    assert seen["domain"] == "*"

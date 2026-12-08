@@ -2,7 +2,7 @@
   <img src="docs/img/logo.svg" alt="Le Sournois" width="720">
 </p>
 
-Trusted-client-context harness for **authorized** mobile and web penetration testing. Version 0.4.0.
+Trusted-client-context harness for **authorized** mobile and web penetration testing. Version 0.4.2.
 
 On many engagements the target app talks to its API without trouble, while the
 same request sent from Burp or curl is rejected by the WAF or bot-manager in
@@ -41,55 +41,40 @@ emulator running `frida-server` (matching your host Frida version).
 Install the system packages first. On Debian / Kali / Ubuntu:
 
 ```bash
-sudo apt install python3 python3-venv python3-pip nodejs npm adb
+sudo apt install python3 python3-venv python3-pip nodejs npm adb git
 ```
 
 On macOS (with [Homebrew](https://brew.sh)):
 
 ```bash
-brew install python node
+brew install python node git
 brew install --cask android-platform-tools
 ```
 
-macOS ships an older system `python3`; if `install.sh` reports Python < 3.10, run
-it with Homebrew's: `PYTHON=$(brew --prefix)/bin/python3 ./install.sh`.
-
-Then:
+Then, as your normal user (**no `sudo`**):
 
 ```bash
 git clone https://github.com/HCIBO/le-sournois.git
 cd le-sournois
 ./install.sh
-source .venv/bin/activate
-le-sournois devices
 ```
 
-`install.sh` creates `.venv`, upgrades pip, installs Le Sournois with its
-dependencies and builds the Frida agent. It stops with a clear message if a
-prerequisite is missing.
-
-> **Open a new terminal?** Run `source .venv/bin/activate` again from the
-> `le-sournois` folder, otherwise you get `le-sournois: command not found`.
-> Without activating, `./sournois.sh <command>` works too.
-
-For the browser transport only: `playwright install chromium`.
-
-<details>
-<summary>Manual install (without install.sh)</summary>
+Open a new terminal once, then `le-sournois` works from any folder, with no
+virtualenv activation:
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-pip install -e ".[dev]"
-cd agent
-npm install
-cd ..
+le-sournois --version
 le-sournois devices
 ```
 
-Run each line separately; if `python3 -m venv` fails, install `python3-venv` first.
-</details>
+`install.sh` creates `.venv`, installs Le Sournois with its dependencies, builds
+the Frida agent and links the command into `~/.local/bin` (adding it to your
+`PATH` if needed). It stops with a clear message if something is missing, or if
+the folder was cloned with `sudo`. On macOS, if it reports Python < 3.10, run
+`PYTHON="$(brew --prefix)/bin/python3" ./install.sh`.
+
+Update: `git pull && ./install.sh`. Manual install, uninstall, device and
+`frida-server` setup: see the [Usage Guide](docs/GUIDE.md#3-install).
 
 ## Quick start (upstream proxy)
 
@@ -102,15 +87,15 @@ Run each line separately; if `python3 -m venv` fails, install `python3-venv` fir
 
    Edit `engagement` in the copy to name your authorization.
 
-2. Start the bridge as an upstream proxy (the app is spawned; add `--attach` to
-   use an app that is already running):
+2. Start the bridge as an upstream proxy. No target domain is needed; the app is
+   spawned (add `--attach` to use an app that is already running):
 
    ```bash
-   le-sournois bridge api.example.com -c scope.yaml \
-       --via mobile --package com.example.app --mode clean --upstream
+   le-sournois bridge -c scope.yaml --package com.example.app --upstream
    ```
 
-   Wait for `app OkHttpClient captured — transport ready`.
+   Wait for `app OkHttpClient captured — transport ready`. If it says no client
+   was captured yet, use the app once so it makes a request.
 
 3. In Burp: **Settings → Network → Connections → Upstream proxy servers → Add**
 
@@ -134,7 +119,7 @@ with an interceptor exception in `X-Sournois-ErrorDetail`, switch to `--mode cle
 ## Direct bridge
 
 ```bash
-le-sournois bridge api.example.com -c scope.yaml --via mobile --package com.example.app
+le-sournois bridge -c scope.yaml --package com.example.app
 curl -i http://127.0.0.1:8899/v1/status -H 'Host: api.example.com'
 ```
 
@@ -143,6 +128,7 @@ Burp Repeater: target `127.0.0.1`, port `8899`, HTTPS off, keep the real `Host` 
 ## Browser transport
 
 ```bash
+.venv/bin/playwright install chromium        # once
 le-sournois bridge www.example.com -c scope.yaml --via browser --headful
 ```
 
@@ -228,8 +214,7 @@ error detail when a request fails.
 ## Tests
 
 ```bash
-source .venv/bin/activate
-python -m pytest -q
+.venv/bin/python -m pytest -q
 ```
 
 ![Tests](docs/img/tests.svg)
@@ -238,7 +223,7 @@ Device integration tests run against an app and host you are authorized to test:
 
 ```bash
 LESOURNOIS_DEVICE=<adb-serial> LESOURNOIS_PACKAGE=com.example.app \
-LESOURNOIS_HOST=api.example.com LESOURNOIS_PATH=/v1/status python -m pytest -q
+LESOURNOIS_HOST=api.example.com LESOURNOIS_PATH=/v1/status .venv/bin/python -m pytest -q
 ```
 
 Optional: `LESOURNOIS_EXPECT` (expected status, default `200`) and

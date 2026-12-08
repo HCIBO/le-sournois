@@ -10,7 +10,7 @@ function hostOf(u) {
   try { return u.split("://")[1].split("/")[0].split(":")[0].toLowerCase(); } catch (e) { return ""; }
 }
 function inScope(h) {
-  return WANT !== "" && (h === WANT || h.endsWith("." + WANT));
+  return WANT === "*" || (WANT !== "" && (h === WANT || h.endsWith("." + WANT)));
 }
 function hdrMap(h) {
   const o = {};

@@ -19,57 +19,56 @@
         font-weight: 700;
     }
 
-    .terminal-3471418988-matrix {
+    .terminal-753762137-matrix {
         font-family: Fira Code, monospace;
         font-size: 20px;
         line-height: 24.4px;
         font-variant-east-asian: full-width;
     }
 
-    .terminal-3471418988-title {
+    .terminal-753762137-title {
         font-size: 18px;
         font-weight: bold;
         font-family: arial;
     }
 
-    .terminal-3471418988-r1 { fill: #98a84b;font-weight: bold }
-.terminal-3471418988-r2 { fill: #c5c8c6 }
-.terminal-3471418988-r3 { fill: #98a84b }
+    .terminal-753762137-r1 { fill: #98a84b;font-weight: bold }
+.terminal-753762137-r2 { fill: #c5c8c6 }
     </style>
 
     <defs>
-    <clipPath id="terminal-3471418988-clip-terminal">
+    <clipPath id="terminal-753762137-clip-terminal">
       <rect x="0" y="0" width="1170.1999999999998" height="121.0" />
     </clipPath>
-    <clipPath id="terminal-3471418988-line-0">
+    <clipPath id="terminal-753762137-line-0">
     <rect x="0" y="1.5" width="1171.2" height="24.65"/>
             </clipPath>
-<clipPath id="terminal-3471418988-line-1">
+<clipPath id="terminal-753762137-line-1">
     <rect x="0" y="25.9" width="1171.2" height="24.65"/>
             </clipPath>
-<clipPath id="terminal-3471418988-line-2">
+<clipPath id="terminal-753762137-line-2">
     <rect x="0" y="50.3" width="1171.2" height="24.65"/>
             </clipPath>
-<clipPath id="terminal-3471418988-line-3">
+<clipPath id="terminal-753762137-line-3">
     <rect x="0" y="74.7" width="1171.2" height="24.65"/>
             </clipPath>
     </defs>
 
-    <rect fill="#292929" stroke="rgba(255,255,255,0.35)" stroke-width="1" x="1" y="1" width="1188" height="170" rx="8"/><text class="terminal-3471418988-title" fill="#c5c8c6" text-anchor="middle" x="594" y="27">le-sournois&#160;—&#160;test&#160;suite</text>
+    <rect fill="#292929" stroke="rgba(255,255,255,0.35)" stroke-width="1" x="1" y="1" width="1188" height="170" rx="8"/><text class="terminal-753762137-title" fill="#c5c8c6" text-anchor="middle" x="594" y="27">python&#160;-m&#160;pytest&#160;-q</text>
             <g transform="translate(26,22)">
             <circle cx="0" cy="0" r="7" fill="#ff5f57"/>
             <circle cx="22" cy="0" r="7" fill="#febc2e"/>
             <circle cx="44" cy="0" r="7" fill="#28c840"/>
             </g>
         
-    <g transform="translate(9, 41)" clip-path="url(#terminal-3471418988-clip-terminal)">
+    <g transform="translate(9, 41)" clip-path="url(#terminal-753762137-clip-terminal)">
     
-    <g class="terminal-3471418988-matrix">
-    <text class="terminal-3471418988-r1" x="0" y="20" textLength="24.4" clip-path="url(#terminal-3471418988-line-0)">$&#160;</text><text class="terminal-3471418988-r1" x="24.4" y="20" textLength="231.8" clip-path="url(#terminal-3471418988-line-0)">python&#160;-m&#160;pytest&#160;-q</text><text class="terminal-3471418988-r2" x="1171.2" y="20" textLength="12.2" clip-path="url(#terminal-3471418988-line-0)">
-</text><text class="terminal-3471418988-r2" x="0" y="44.4" textLength="1159" clip-path="url(#terminal-3471418988-line-1)">...ssss.................................................................................&#160;[&#160;54%]</text><text class="terminal-3471418988-r2" x="1171.2" y="44.4" textLength="12.2" clip-path="url(#terminal-3471418988-line-1)">
-</text><text class="terminal-3471418988-r2" x="0" y="68.8" textLength="1159" clip-path="url(#terminal-3471418988-line-2)">.........................................................................&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;[100%]</text><text class="terminal-3471418988-r2" x="1171.2" y="68.8" textLength="12.2" clip-path="url(#terminal-3471418988-line-2)">
-</text><text class="terminal-3471418988-r3" x="0" y="93.2" textLength="378.2" clip-path="url(#terminal-3471418988-line-3)">157&#160;passed,&#160;4&#160;skipped&#160;in&#160;17.66s</text><text class="terminal-3471418988-r2" x="1171.2" y="93.2" textLength="12.2" clip-path="url(#terminal-3471418988-line-3)">
-</text><text class="terminal-3471418988-r2" x="1171.2" y="117.6" textLength="12.2" clip-path="url(#terminal-3471418988-line-4)">
+    <g class="terminal-753762137-matrix">
+    <text class="terminal-753762137-r1" x="0" y="20" textLength="256.2" clip-path="url(#terminal-753762137-line-0)">$&#160;python&#160;-m&#160;pytest&#160;-q</text><text class="terminal-753762137-r2" x="1171.2" y="20" textLength="12.2" clip-path="url(#terminal-753762137-line-0)">
+</text><text class="terminal-753762137-r2" x="0" y="44.4" textLength="963.8" clip-path="url(#terminal-753762137-line-1)">...ssss......................s..........................................&#160;[&#160;41%]</text><text class="terminal-753762137-r2" x="1171.2" y="44.4" textLength="12.2" clip-path="url(#terminal-753762137-line-1)">
+</text><text class="terminal-753762137-r2" x="0" y="68.8" textLength="963.8" clip-path="url(#terminal-753762137-line-2)">........................................................................&#160;[&#160;83%]</text><text class="terminal-753762137-r2" x="1171.2" y="68.8" textLength="12.2" clip-path="url(#terminal-753762137-line-2)">
+</text><text class="terminal-753762137-r2" x="0" y="93.2" textLength="963.8" clip-path="url(#terminal-753762137-line-3)">............................&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;[100%]</text><text class="terminal-753762137-r2" x="1171.2" y="93.2" textLength="12.2" clip-path="url(#terminal-753762137-line-3)">
+</text><text class="terminal-753762137-r2" x="0" y="117.6" textLength="378.2" clip-path="url(#terminal-753762137-line-4)">167&#160;passed,&#160;5&#160;skipped&#160;in&#160;16.86s</text><text class="terminal-753762137-r2" x="1171.2" y="117.6" textLength="12.2" clip-path="url(#terminal-753762137-line-4)">
 </text>
     </g>
     </g>

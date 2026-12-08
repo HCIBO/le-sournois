@@ -467,10 +467,11 @@ def serve(args):
         print(e, file=sys.stderr)
         return 2
     guard = cfg.guard()
-    v = guard.check(args.domain, count=False)
-    if not v:
-        print(f"refusing: {args.domain} -> {v.reason}", file=sys.stderr)
-        return 2
+    if args.domain:
+        v = guard.check(args.domain, count=False)
+        if not v:
+            print(f"refusing: {args.domain} -> {v.reason}", file=sys.stderr)
+            return 2
 
     log_path = None
     if cfg.context_store:
@@ -479,7 +480,7 @@ def serve(args):
         ensure_private_dir(log_dir)
         log_path = str(log_dir / "bridge_traffic.jsonl")
 
-    bridge = AppBridge(package=args.package, device_id=args.device, domain=args.domain,
+    bridge = AppBridge(package=args.package, device_id=args.device, domain=args.domain or "*",
                        log_path=log_path, mode=args.mode, attach=getattr(args, "attach", False))
     follow = (args.mode == "clean") and not getattr(args, "no_follow", False)
     handler = make_handler(bridge, guard, follow=follow)
@@ -501,7 +502,8 @@ def serve(args):
 
     print(f"\n[le-sournois] mobile bridge on http://{addr[0]}:{addr[1]}", file=sys.stderr)
     print(f"  Burp Repeater: target {addr[0]}:{addr[1]}, HTTPS OFF, keep the real Host header", file=sys.stderr)
-    print(f"  curl: curl http://{addr[0]}:{addr[1]}/<path> -H 'Host: {args.domain}'", file=sys.stderr)
+    host_hint = args.domain or "<target-host>"
+    print(f"  curl: curl http://{addr[0]}:{addr[1]}/<path> -H 'Host: {host_hint}'", file=sys.stderr)
     print(f"  mode={args.mode} follow-redirects={follow} internal-IPs={'allowed' if cfg.allow_internal else 'blocked'}"
           f" | Ctrl-C to stop\n", file=sys.stderr)
     try:

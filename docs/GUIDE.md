@@ -1,20 +1,42 @@
 # Le Sournois — Usage Guide
 
-A complete, step-by-step walkthrough: from a fresh machine to sending your first
-request through a target app and interpreting the result. For a quick overview,
-see the [README](../README.md).
+The complete walkthrough: from a fresh machine to your first request through a
+target app, every command and option, and fixes for common problems. For a short
+overview, see the [README](../README.md).
 
-> Use Le Sournois only against systems you are authorized to test.
+> Use Le Sournois only against systems you have written authorization to test.
+
+**Contents**
+
+1. [Concept](#1-concept)
+2. [Requirements](#2-requirements)
+3. [Install](#3-install)
+4. [Prepare the device](#4-prepare-the-device)
+5. [Engagement config](#5-engagement-config)
+6. [Quick start: upstream proxy for Burp](#6-quick-start-upstream-proxy-for-burp)
+7. [Bridge options in detail](#7-bridge-options-in-detail)
+8. [Other modes](#8-other-modes)
+9. [Command reference](#9-command-reference)
+10. [Response headers](#10-response-headers)
+11. [Files Le Sournois writes](#11-files-le-sournois-writes)
+12. [Guardrails](#12-guardrails)
+13. [Troubleshooting](#13-troubleshooting)
+14. [Tests](#14-tests)
+15. [Limitations](#15-limitations)
 
 ---
 
 ## 1. Concept
 
-Le Sournois does not defeat a WAF's detection. It sends your request through a
-client the target already accepts — the app's own `OkHttpClient`, driven through
-Frida — so the request carries the app's real TLS stack and headers. You craft
-and modify requests in Burp/curl as usual; Le Sournois is the transport that
-carries them the last mile.
+On many engagements the target app talks to its API without trouble, while the
+same request sent from Burp or curl is rejected by the bot-management layer in
+front of the API. Le Sournois sends your request through the client the target
+already accepts: the app's own `OkHttpClient` on a test device, driven through
+Frida. The request then carries the app's real TLS stack and headers.
+
+You still build and modify requests in Burp, ZAP or curl. Le Sournois is only the
+transport that carries them the last mile, and every request passes its scope
+guard first.
 
 ```
 Burp / ZAP / curl ──► Le Sournois ──(Frida RPC)──► app's own OkHttp ──► target
@@ -24,41 +46,40 @@ Burp / ZAP / curl ──► Le Sournois ──(Frida RPC)──► app's own OkH
 
 ---
 
-## 2. Prerequisites
+## 2. Requirements
 
 | Requirement | Notes |
 |---|---|
-| Python 3.10+ | The harness and CLI. |
-| Node.js 18+ | Builds the Frida agent bundle. |
-| A rooted Android device or emulator | Genymotion or a physical rooted device. |
-| `frida-server` on the device | Version must match your host Frida version. |
-| `adb` | Device discovery and shell. |
-| Burp Suite (or ZAP / curl) | Your interception tool. |
-
-Check your host Frida version with `frida --version`, then put the matching
-`frida-server` binary on the device.
+| Python 3.10+ | Linux: from your package manager. macOS: `brew install python` (the system `python3` is too old). |
+| Node.js 18+ and npm | Builds the Frida agent. |
+| `adb` | Android platform tools. |
+| A rooted Android device or emulator | Genymotion, an AVD with root, or a rooted phone. |
+| `frida-server` on the device | Same version as the host's Frida (installed by `install.sh`). |
+| Burp Suite, ZAP or curl | Your usual tooling. |
 
 ---
 
 ## 3. Install
 
-System packages on Debian / Kali / Ubuntu:
+### 3.1 System packages
+
+Debian / Kali / Ubuntu:
 
 ```bash
-sudo apt install python3 python3-venv python3-pip nodejs npm adb
+sudo apt install python3 python3-venv python3-pip nodejs npm adb git
 ```
 
-On macOS (with [Homebrew](https://brew.sh)):
+macOS (with [Homebrew](https://brew.sh)):
 
 ```bash
-brew install python node
+brew install python node git
 brew install --cask android-platform-tools
 ```
 
-macOS ships an older system `python3`; if `install.sh` reports Python < 3.10, run
-it with Homebrew's: `PYTHON=$(brew --prefix)/bin/python3 ./install.sh`.
+### 3.2 Clone and install
 
-Clone and install:
+Run these as your normal user. **Do not use `sudo`** for `git clone` or
+`./install.sh`.
 
 ```bash
 git clone https://github.com/HCIBO/le-sournois.git
@@ -66,27 +87,42 @@ cd le-sournois
 ./install.sh
 ```
 
-`install.sh` creates a virtualenv in `.venv`, upgrades pip, installs Le Sournois
-with its dependencies (including `pytest`) and builds the Frida agent. If a
-prerequisite is missing it stops and tells you which package to install.
+`install.sh`:
 
-Activate the environment and verify:
+- checks for Python 3.10+ and tells you what to install if it is missing;
+- creates a virtualenv in `.venv` and upgrades pip;
+- installs Le Sournois with its dependencies (including `pytest`);
+- installs the Frida agent's npm dependencies;
+- links the `le-sournois` command into `~/.local/bin` and, if that folder is not
+  on your `PATH` yet, adds it to your shell profile (`~/.zshrc`, `~/.bashrc`,
+  `~/.bash_profile` or `~/.profile`).
+
+When it finishes, **open a new terminal** (only needed the first time) and check:
 
 ```bash
-source .venv/bin/activate
 le-sournois --version
 le-sournois devices
 ```
 
-`devices` should list your device, e.g. `[android-emulator] 127.0.0.1:5555 (Phone)`.
+`le-sournois` now works from any folder, with no virtualenv activation.
 
-**Every new terminal:** `cd` into the `le-sournois` folder and run
-`source .venv/bin/activate` before using `le-sournois`. Without activating, use
-`./sournois.sh <command>` instead (for example `./sournois.sh devices`).
+If the system `python3` on macOS is too old, point the script at Homebrew's:
 
-Browser transport only: `playwright install chromium`.
+```bash
+PYTHON="$(brew --prefix)/bin/python3" ./install.sh
+```
 
-Manual install, one line at a time (if you prefer not to use the script):
+### 3.3 Update
+
+```bash
+cd le-sournois
+git pull
+./install.sh
+```
+
+### 3.4 Manual install (without install.sh)
+
+Run each line separately:
 
 ```bash
 python3 -m venv .venv
@@ -98,11 +134,68 @@ npm install
 cd ..
 ```
 
+With a manual install, the command is only available while the virtualenv is
+active (`source .venv/bin/activate` in every new terminal). Alternatively, run
+`./sournois.sh <command>` from the repo folder; it uses `.venv` automatically.
+
+### 3.5 Uninstall
+
+```bash
+rm -f ~/.local/bin/le-sournois
+rm -rf le-sournois                 # the cloned folder, including .venv
+rm -rf ~/.le-sournois              # proxy certificates (see section 11)
+```
+
+Optionally remove the `export PATH="$HOME/.local/bin:$PATH"` line that
+`install.sh` added to your shell profile.
+
+### 3.6 Browser transport (optional)
+
+Only needed for `--via browser` and `acquire browser`:
+
+```bash
+.venv/bin/playwright install chromium
+```
+
 ---
 
-## 4. Start frida-server on the device
+## 4. Prepare the device
 
-The server must be running before the bridge attaches. On an emulator:
+### 4.1 Check that adb sees it
+
+```bash
+adb devices
+le-sournois devices
+```
+
+Example output: `[android-emulator] 127.0.0.1:5555 (Phone)`. The value between
+the brackets and the name (`127.0.0.1:5555`) is the device id used by `--device`.
+
+### 4.2 Install frida-server
+
+The device's `frida-server` must have exactly the same version as the host's
+Frida:
+
+```bash
+.venv/bin/frida --version                 # e.g. 17.31.1
+adb shell getprop ro.product.cpu.abi      # e.g. arm64-v8a or x86_64
+```
+
+Download `frida-server-<version>-android-<arch>.xz` from the
+[Frida releases page](https://github.com/frida/frida/releases)
+(`arm64-v8a` → `arm64`, `x86_64` → `x86_64`, `armeabi-v7a` → `arm`), then:
+
+```bash
+xz -d frida-server-*-android-*.xz
+adb push frida-server-*-android-* /data/local/tmp/frida-server
+adb shell "su 0 chmod 755 /data/local/tmp/frida-server"
+```
+
+On some devices `su` takes no user argument; use `su -c "..."` instead.
+
+### 4.3 Start frida-server
+
+Start it detached from a root shell:
 
 ```bash
 adb shell
@@ -115,20 +208,28 @@ exit
 Confirm from the host:
 
 ```bash
-frida-ps -U | head
+.venv/bin/frida-ps -U | head
 ```
 
-A process list means Frida is connected. If you get a version-mismatch error,
-align the device `frida-server` with your host `frida --version`.
+A process list means Frida is connected. A version-mismatch error means the
+device `frida-server` and the host Frida differ.
+
+### 4.4 The target app
+
+- Install the app on the device and find its package name, for example with
+  `adb shell pm list packages | grep -i <name>`.
+- If the app has root detection or certificate pinning that stops it from
+  working on a test device, start it in a working state first (for example
+  with your own instrumentation), then use `--attach` (section 7).
 
 ---
 
-## 5. Write an engagement config
+## 5. Engagement config
 
-Two starting points ship with the repo. Copy one to `scope.yaml` and set
-`engagement` to name your authorization.
+Every command reads a YAML config. Two starting points ship with the repo; copy
+one to `scope.yaml` and set `engagement` to name your authorization.
 
-**Only the hosts you list** (`scope.example.yaml`):
+**Only the hosts you list** — `scope.example.yaml`:
 
 ```bash
 cp scope.example.yaml scope.yaml
@@ -138,15 +239,18 @@ cp scope.example.yaml scope.yaml
 authorized: true
 engagement: "ACME mobile pentest - SOW-2026-001"
 scope:
-  allow: ["*.example.com", "*.example.net"]
-  deny: ["admin.example.com"]
+  allow:
+    - "*.example.com"
+    - "*.example.net"
+  deny:
+    - "admin.example.com"
 rate:
   per_host_rps: 5
   global_rps: 20
 context_store: ".sournois/jar.json"
 ```
 
-**All of the app's traffic, scope decided later** (`scope.all-traffic.example.yaml`):
+**All of the app's traffic, scope decided later** — `scope.all-traffic.example.yaml`:
 
 ```bash
 cp scope.all-traffic.example.yaml scope.yaml
@@ -156,7 +260,8 @@ cp scope.all-traffic.example.yaml scope.yaml
 authorized: true
 engagement: "ACME mobile pentest - SOW-2026-001"
 scope:
-  allow: ["*"]
+  allow:
+    - "*"
   deny: []
 rate:
   per_host_rps: 5
@@ -164,149 +269,307 @@ rate:
 context_store: ".sournois/jar.json"
 ```
 
-Every public host the app talks to goes through. Internal addresses (loopback,
-private ranges, cloud metadata) are still refused unless you set
-`allow_internal: true`, and the rate cap still applies. The generated Burp
-import file then holds a single `*` rule; when you know your scope, replace `*`
-with the in-scope patterns (and add any `deny` entries) and restart the bridge.
+With `allow: ["*"]` every public host the app talks to goes through. Internal
+addresses (loopback, private ranges, link-local, cloud metadata) are still
+refused unless `allow_internal: true`, and the rate cap still applies. When you
+know your scope, replace `*` with the in-scope patterns and restart the bridge.
 
-- `authorized` **must** be `true`, and `engagement` must name the authorization.
-- `scope.allow` is your choice: list the in-scope hosts, or leave it empty (or
-  `["*"]`) to let all of the app's traffic through.
-- `scope.deny` is always honored, even when `allow` is empty.
-- Set `allow_internal: true` only for an internal-network engagement.
+### All keys
 
-The config and everything under `context_store` can reference real hosts, so keep
-`scope.yaml` and `scope-*.yaml` out of any public repo (the shipped `.gitignore`
-already excludes them).
+| Key | Default | Meaning |
+|---|---|---|
+| `authorized` | `false` | Must be `true`, or nothing starts. Set it only for a target you are authorized to test. |
+| `engagement` | — | Required. Program or SOW reference. |
+| `scope.allow` | `[]` | Shell-glob host patterns (`*.example.com`, `api.example.com`). Empty or `["*"]` allows every public host. |
+| `scope.deny` | `[]` | Patterns that are always refused, even when `allow` is `*`. |
+| `rate.per_host_rps` | `5` | Requests per second per host. |
+| `rate.global_rps` | `20` | Requests per second in total. |
+| `context_store` | `""` | Path of the context jar. Its folder also receives the traffic log and the Burp import file. Use a relative path such as `.sournois/jar.json`. |
+| `allow_internal` | `false` | `true` only for an internal-network engagement. |
+
+`scope.yaml` and `scope-*.yaml` are in `.gitignore`; keep them out of public
+repos.
 
 ---
 
-## 6. Start the bridge as an upstream proxy (recommended)
+## 6. Quick start: upstream proxy for Burp
+
+This is the recommended mode: you set Le Sournois once as Burp's upstream proxy,
+then Proxy, Repeater and Intruder work as usual and in-scope requests are
+executed by the app.
+
+**1. Start the bridge.** No domain is needed:
 
 ```bash
-le-sournois bridge api.example.com -c scope.yaml \
-    --via mobile --package com.example.app --mode clean --upstream
+le-sournois bridge -c scope.yaml --package com.example.app --upstream
 ```
 
-- The app is spawned fresh. To use an app that is already running (for example,
-  one you launched past its root/pinning checks), add `--attach`.
-- Wait for `app OkHttpClient captured — transport ready`. If instead you see a
-  warning that no client was captured, trigger one request inside the app (open a
-  screen that calls the API) and it will be captured.
-- A Burp import file is written to `.sournois/burp-upstream.json`.
+The app is spawned on the device. Wait for:
 
-**Modes:**
+```
+[bridge] app OkHttpClient captured — transport ready
 
-- `--mode clean` — a fresh OkHttp client. Raw responses; you control every header.
-- `--mode app` — the app's own client, including its cookie jar and interceptors.
-  Useful when the app signs or authenticates requests. Note: some apps'
-  interceptors convert API error responses into exceptions; if a request returns
-  `502` with an interceptor exception in `X-Sournois-ErrorDetail`, use `--mode clean`.
+[le-sournois] upstream proxy on 127.0.0.1:8899  (mode=clean, follow-redirects=True)
+```
 
----
+If you see `no app client captured yet`, use the app on the device so it makes
+one request (open any screen that loads data). The client is captured on the
+first request.
 
-## 7. Point Burp at the bridge
-
-**Settings → Network → Connections → Upstream proxy servers → Add:**
+**2. Point Burp at it.** Burp → **Settings → Network → Connections → Upstream
+proxy servers → Add**:
 
 ![Burp upstream proxy rule](img/SS1.png)
 
 | Destination host | Proxy host | Proxy port |
 |---|---|---|
-| `*.example.com` (one rule per scope pattern, or `*` for all) | `127.0.0.1` | `8899` |
+| one rule per scope pattern (e.g. `*.example.com`), or `*` with the all-traffic config | `127.0.0.1` | `8899` |
 
-Or import `.sournois/burp-upstream.json` from **Settings → User settings → Import**;
-it contains one rule per scope pattern, so traffic for other hosts keeps going
-direct (your Firebase/analytics/CDN background traffic is not routed through the
-bridge).
+Or import the generated file: Burp → **Settings → User settings → Import** →
+`.sournois/burp-upstream.json` (the bridge prints the full path). It contains one
+rule per `scope.allow` pattern, so other hosts keep going direct.
 
-Now use Burp normally. Every in-scope request you send — from Proxy, Repeater or
-Intruder — is executed by the app and returns the real response.
+**3. Use Burp normally.** Each request routed through the rule is executed by the
+app and returns the real response, with `X-Sournois-*` headers added
+(section 10). Every request is also printed in the bridge terminal.
+
+**4. Stop** with `Ctrl-C`. The app that the bridge spawned is stopped too.
+
+### Optional domain
+
+You can add a host after `bridge`:
+
+```bash
+le-sournois bridge api.example.com -c scope.yaml --package com.example.app --upstream
+```
+
+It only changes two things: the bridge checks that host against your scope at
+start-up, and the live `[traffic]` log in the terminal shows only that host's
+requests. Without it, all of the app's requests are shown.
 
 ---
 
-## 8. Alternatives to the upstream proxy
+## 7. Bridge options in detail
 
-**Direct bridge** (single Repeater tab or curl):
+```
+le-sournois bridge [domain] -c CONFIG [--via mobile|browser] [--package PKG]
+                   [--device ID] [--port N] [--bind ADDR] [--mode clean|app]
+                   [--attach] [--no-follow] [--upstream] [--burp-host HOST]
+                   [--headful]
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `domain` | — | Mobile: optional, see above. Browser: required, the site to open. |
+| `-c, --config` | — | Engagement config (required). |
+| `--via` | `mobile` | `mobile`: through the app's OkHttp. `browser`: through a Chromium session. |
+| `--package` | — | Mobile: the app's package name (required for mobile). |
+| `--device` | first device | Device id from `le-sournois devices`, when several are connected. |
+| `--port` | `8899` | Listen port. |
+| `--bind` | `127.0.0.1` | Listen address. Keep it local; use another address only if Burp runs on a different machine, and only on a trusted network. |
+| `--upstream` | off | Mobile: act as an upstream proxy for Burp/ZAP and write the Burp import file. Without it, the bridge is a plain HTTP endpoint (section 8.1). |
+| `--burp-host` | `127.0.0.1` | With `--upstream`: the proxy host written into the Burp import file, for when Burp reaches the bridge through another address. |
+| `--mode` | `clean` | `clean`: a fresh OkHttp client; raw responses, you control every header. `app`: the app's own client, including its cookie jar and interceptors (useful when the app signs or authenticates requests). |
+| `--attach` | off | Attach to the app that is already running instead of spawning a new one. The bridge does not stop an attached app on exit. |
+| `--no-follow` | off | Return redirects (3xx) as they are. By default, `clean` mode follows redirects inside the harness and re-checks every hop against the scope. |
+| `--headful` | off | Browser: show the Chromium window. |
+
+**WSL + Burp on Windows:** with the default `--bind 127.0.0.1`, Burp on Windows
+reaches the bridge in WSL2 at `127.0.0.1:<port>` through WSL's localhost
+forwarding.
+
+**Several apps or bridges at once:** give each its own `--port`.
+
+---
+
+## 8. Other modes
+
+### 8.1 Direct bridge
+
+Without `--upstream` the bridge is a plain HTTP endpoint; useful for a single
+Repeater tab or curl:
 
 ```bash
-le-sournois bridge api.example.com -c scope.yaml --via mobile --package com.example.app
+le-sournois bridge -c scope.yaml --package com.example.app
 curl -i http://127.0.0.1:8899/v1/status -H 'Host: api.example.com'
 ```
 
-In Burp Repeater: target `127.0.0.1`, port `8899`, HTTPS off, keep the real `Host`
-header.
+The `Host` header names the real target. In Burp Repeater: target `127.0.0.1`,
+port `8899`, HTTPS off, keep the real `Host` header.
 
-**Browser transport** (web challenges):
+### 8.2 Browser transport
+
+For web targets, requests run inside a live Chromium page. Install Chromium once
+(section 3.6), then:
 
 ```bash
 le-sournois bridge www.example.com -c scope.yaml --via browser --headful
 ```
 
-Chromium solves the challenge once, then requests run inside that page. Treat it
-as a short live session, not a long-running proxy. `--upstream` is mobile-only.
+Complete the site's check in the window once; requests then run inside that page.
+The browser transport handles one request at a time and some sites re-check
+repeated automated requests, so use it for short sessions. `--upstream` is
+mobile-only.
 
-**Cookie-inject proxy** (lightweight, cookie-based WAFs only):
+### 8.3 Cookie-inject proxy
+
+A lightweight option that replays a captured session's cookies and User-Agent.
+It uses Python's TLS stack, so it only helps where the decision is based on
+cookies:
 
 ```bash
-le-sournois acquire browser app.example.com -c scope.yaml
-le-sournois contexts -c scope.yaml
-le-sournois proxy -c scope.yaml --port 8888      # Burp upstream → 127.0.0.1:8888
+le-sournois acquire browser app.example.com -c scope.yaml   # opens Chromium, stores the session
+le-sournois contexts -c scope.yaml                          # lists stored sessions and their expiry
+le-sournois proxy -c scope.yaml --port 8888                 # Burp upstream proxy → 127.0.0.1:8888
 ```
 
 ---
 
-## 9. Reading the response headers
+## 9. Command reference
 
-Every response Le Sournois returns carries diagnostics:
+| Command | Purpose |
+|---|---|
+| `le-sournois --version` | Print the version. |
+| `le-sournois devices` | List the devices Frida can reach. |
+| `le-sournois bridge ...` | Start a bridge (sections 6–8). |
+| `le-sournois acquire browser\|mobile DOMAIN -c CONFIG` | Capture a session context into the jar. Options: `--url URL` (page to load, default `https://<domain>/`), `--headless` (browser), `--package`, `--device` (mobile). |
+| `le-sournois contexts -c CONFIG` | Show the stored contexts. |
+| `le-sournois proxy -c CONFIG [--port 8888] [extra ...]` | Run the cookie-inject upstream proxy; `extra` arguments are passed to `mitmdump`. |
+
+Every command accepts `-h` / `--help`.
+
+---
+
+## 10. Response headers
+
+Every response returned by Le Sournois carries diagnostics:
 
 | Header | Meaning |
 |---|---|
 | `X-Sournois-Transport` | Which client executed the request (e.g. `MOBILE/OkHttp`). |
 | `X-Sournois-Http` | Negotiated HTTP version (`h2`, `http/1.1`). |
-| `X-Sournois-Tls` | The TLS stack used (`app-network-stack`). |
+| `X-Sournois-TLS` | The TLS stack used (`app-network-stack`). |
 | `X-Sournois-Scope` | `ALLOWED`, or `BLOCKED:<reason>`. |
+| `X-Sournois-Result` | `SUCCESS`, `ERROR` or `REFUSED`. |
 | `X-Sournois-Pinned` | Host → approved IP(s) the request was pinned to. |
 | `X-Sournois-Hops` | Redirect status codes followed, if any. |
 | `X-Sournois-Duration` | Round-trip time. |
-| `X-Sournois-ErrorDetail` | Present on a `502`: the underlying error. |
+| `X-Sournois-ErrorDetail` | On a `502`: the underlying error. |
 
-A traffic log (JSONL, owner-only) is written next to `context_store`.
+Status codes produced by Le Sournois itself: `451` out of scope or internal
+address, `400` malformed request, `413` body too large, `429` rate cap reached,
+`502` the request failed inside the app.
 
 ---
 
-## 10. Troubleshooting
+## 11. Files Le Sournois writes
 
-| Symptom | Cause / fix |
+| Path | Content |
 |---|---|
-| `refusing to start: set authorized: true` | `authorized` is not `true` in the config. |
-| `le-sournois: command not found` | The virtualenv is not active in this terminal. `cd le-sournois && source .venv/bin/activate`, or use `./sournois.sh <command>`. |
-| `error: externally-managed-environment` on `pip install` | pip ran outside the virtualenv (usually because `python3 -m venv` failed). Install `python3-venv` (macOS: `brew install python`), then run `./install.sh`. |
-| `ensurepip is not available` / venv creation fails | `sudo apt install python3-venv` (macOS: `brew install python`), then `./install.sh`. |
-| `refusing: cannot listen on 127.0.0.1:8899` | Another instance (often a previous bridge) holds the port. Stop it, or pass `--port <n>` and use that port in Burp. |
-| `refusing: <host> -> out-of-scope` | Host not matched by `scope.allow` (or hit `scope.deny`). |
-| `refusing: <host> -> resolves-to-internal-ip` | Host resolves to a private/loopback/metadata address. Use `allow_internal: true` only for internal engagements. |
-| `no app client captured yet` | The app hasn't made an OkHttp request yet. Open a screen that calls the API, then retry. |
-| `502` + interceptor exception in `X-Sournois-ErrorDetail` | An app interceptor turned the response into an exception. Use `--mode clean`. |
-| Flood of `451` for Firebase/Google/analytics hosts | Your Burp upstream rule routes `*` (everything). Scope the rule to your target patterns so unrelated traffic goes direct. |
-| App shows no traffic / is stuck | Root detection or certificate pinning. Launch the app so it runs normally first, then attach with `--attach`. |
-| Frida `spawn`/`attach` fails on an emulator | Start `frida-server` detached (`setsid`) from a native root shell; match host and device Frida versions. |
+| `<context_store folder>/bridge_traffic.jsonl` | Append-only log of every request (time, method, URL, status, scope decision). |
+| `<context_store folder>/burp-upstream.json` | Burp import file, written by `--upstream`. |
+| `<context_store>` (e.g. `.sournois/jar.json`) | Sessions captured by `acquire`. |
+| `~/.le-sournois/mitm/` | Certificates of the local upstream proxy. |
+| `~/.local/bin/le-sournois` | Command link created by `install.sh`. |
+
+The `context_store` folder and `~/.le-sournois` are created owner-only (`0700`),
+the log and the jar owner-only (`0600`). They can contain live session data: do not commit or share them (`.sournois/` is in `.gitignore`).
 
 ---
 
-## 11. Device integration tests
+## 12. Guardrails
 
-Run against an app and host you are authorized to test (`install.sh` already
-installed `pytest`):
+Every transport goes through one scope guard:
+
+- **Authorization gate**: no start without `authorized: true` and an `engagement`.
+- **Host normalization** before any decision (case, port, trailing dot, IPv6
+  brackets, IPv4-mapped IPv6, legacy IPv4 forms such as `0x7f.1`); malformed
+  hosts are rejected.
+- **Allowlist / denylist**: out of scope → `451`.
+- **Internal address block**: hosts resolving to loopback, private, link-local,
+  CGNAT or metadata ranges are refused unless `allow_internal: true`.
+- **DNS pinning**: the addresses approved by the guard are pinned into the app's
+  resolver for that request; other lookups on the request fail closed.
+- **Redirects**: followed hop by hop by the harness, each hop re-checked;
+  `Cookie` and `Authorization` are dropped when the origin changes.
+- **Request hygiene**: ambiguous `Host` / request target, `Content-Length` with
+  `Transfer-Encoding`, oversized or malformed bodies → `400` / `413`.
+- **Rate cap** and an append-only traffic log.
+
+---
+
+## 13. Troubleshooting
+
+### Install
+
+| Symptom | Fix |
+|---|---|
+| `le-sournois: command not found` right after `install.sh` | Open a new terminal (the PATH change applies to new terminals), or run `export PATH="$HOME/.local/bin:$PATH"`. |
+| `le-sournois: command not found` after a manual install | Run `source .venv/bin/activate` in that terminal, or use `./sournois.sh <command>`. |
+| `install.sh`: `files in this folder belong to another user` | The repo was cloned or installed with `sudo`. Run the `sudo chown -R ...` command it prints, then `./install.sh` without sudo. |
+| `Cannot update time stamp of directory 'le_sournois.egg-info'` | Same cause: root-owned files. `sudo chown -R "$(id -un)" .` in the repo folder, then `./install.sh`. |
+| `install.sh`: `do not run install.sh with sudo` | Run it as your normal user. |
+| `error: externally-managed-environment` | pip ran outside the virtualenv. Use `./install.sh`, or create and activate `.venv` first. |
+| `ensurepip is not available` / virtualenv creation fails | Debian/Kali/Ubuntu: `sudo apt install python3-venv`. macOS: `brew install python`. Then `./install.sh`. |
+| `Python 3.10+ required` (macOS) | `brew install python`, then `PYTHON="$(brew --prefix)/bin/python3" ./install.sh`. |
+| `npm not found` | Install Node.js (`sudo apt install nodejs npm` / `brew install node`), then `./install.sh`. |
+
+### Device and Frida
+
+| Symptom | Fix |
+|---|---|
+| `no devices` | Check `adb devices`; start the emulator or connect and authorize the phone. |
+| Frida version mismatch | Use the `frida-server` that matches `.venv/bin/frida --version` (section 4.2). |
+| `spawn`/`attach` fails on an emulator | Start `frida-server` detached (`setsid`) from a root shell. |
+| `<package> is not running — launch it on the device first` | With `--attach`, open the app on the device before starting the bridge. |
+| `no app client captured yet` | Use the app so it makes one request, then retry. |
+| App closes or shows no traffic | Root detection or certificate pinning. Get the app running normally first, then use `--attach`. |
+
+### Bridge and Burp
+
+| Symptom | Fix |
+|---|---|
+| `refusing to start: set authorized: true` | Set `authorized: true` in the config. |
+| `refusing to start: engagement ... is required` | Fill in `engagement`. |
+| `refusing: cannot listen on 127.0.0.1:8899` | Another program (often a previous bridge) uses the port. Stop it, or pass `--port <n>` and use that port in Burp. |
+| `refusing: <host> -> out-of-scope` | The host is not in `scope.allow`, or is in `scope.deny`. |
+| `refusing: <host> -> resolves-to-internal-ip` | The host resolves to a private or loopback address. Use `allow_internal: true` only for internal engagements. |
+| `--via browser needs the site to open` | Add the site: `le-sournois bridge www.example.com -c scope.yaml --via browser`. |
+| `502` with an interceptor exception in `X-Sournois-ErrorDetail` | An app interceptor turned the response into an exception. Use `--mode clean`. |
+| Many `451` responses for Firebase/analytics hosts | Your Burp upstream rule is `*`. Limit it to your target patterns so unrelated traffic goes direct. |
+| `429` responses | The rate cap was reached; raise `rate.*` in the config if your authorization allows it. |
+
+---
+
+## 14. Tests
 
 ```bash
-LESOURNOIS_DEVICE=<adb-serial> \
+.venv/bin/python -m pytest -q
+```
+
+Device integration tests run against an app and host you are authorized to test:
+
+```bash
+LESOURNOIS_DEVICE=<device-id> \
 LESOURNOIS_PACKAGE=com.example.app \
 LESOURNOIS_HOST=api.example.com \
 LESOURNOIS_PATH=/v1/status \
-python -m pytest -q
+.venv/bin/python -m pytest -q
 ```
 
-Optional: `LESOURNOIS_EXPECT` (expected status code, default `200`),
+Optional: `LESOURNOIS_EXPECT` (expected status, default `200`) and
 `LESOURNOIS_UNPINNED_HOST` (a host used for the fail-closed check).
+
+---
+
+## 15. Limitations
+
+- The mobile transport hooks OkHttp. Apps built on Flutter, Cronet or a custom
+  network stack need a different transport.
+- iOS (NSURLSession) is not yet validated on a real device.
+- Apps with root detection or certificate pinning must be running normally before
+  the bridge attaches (`--attach`).
+- DNS pinning applies to the mobile transport; the cookie-inject proxy and the
+  browser transport report `X-Sournois-Pinned: no`.
+- Pins apply when a connection is established; pooled connections are reused
+  until they close.

@@ -82,6 +82,10 @@ def cmd_proxy(args) -> int:
 
 def cmd_bridge(args) -> int:
     if args.via == "browser":
+        if not args.domain:
+            print("--via browser needs the site to open, e.g. "
+                  "le-sournois bridge www.example.com -c scope.yaml --via browser", file=sys.stderr)
+            return 2
         if args.upstream:
             print("--upstream is mobile-only for now (the browser transport is single-threaded); "
                   "use the direct bridge with --via browser", file=sys.stderr)
@@ -99,7 +103,8 @@ def cmd_bridge(args) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="le-sournois", description="trusted-client-context harness")
+    p = argparse.ArgumentParser(prog="le-sournois", description="trusted-client-context harness "
+                                "for authorized penetration testing")
     p.add_argument("--version", action="version", version=f"le-sournois {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
 
@@ -107,34 +112,37 @@ def build_parser() -> argparse.ArgumentParser:
 
     a = sub.add_parser("acquire", help="acquire a trusted context")
     a.add_argument("kind", choices=["browser", "mobile"])
-    a.add_argument("domain")
+    a.add_argument("domain", help="host to acquire a context for")
     a.add_argument("--url", help="specific url to load/expect (default https://<domain>/)")
     a.add_argument("--headless", action="store_true", help="browser: run headless")
     a.add_argument("--package", help="mobile: app package / bundle id")
     a.add_argument("--device", help="mobile: device id (default first usb)")
-    a.add_argument("-c", "--config", required=True)
+    a.add_argument("-c", "--config", required=True, help="engagement config, e.g. scope.yaml")
     a.set_defaults(func=cmd_acquire)
 
     c = sub.add_parser("contexts", help="show the jar")
-    c.add_argument("-c", "--config", required=True)
+    c.add_argument("-c", "--config", required=True, help="engagement config, e.g. scope.yaml")
     c.set_defaults(func=cmd_contexts)
 
     pr = sub.add_parser("proxy", help="run the upstream proxy (cookie injection mode)")
-    pr.add_argument("-c", "--config", required=True)
-    pr.add_argument("--port", type=int, default=8888)
+    pr.add_argument("-c", "--config", required=True, help="engagement config, e.g. scope.yaml")
+    pr.add_argument("--port", type=int, default=8888, help="listen port (default 8888)")
     pr.add_argument("extra", nargs="*", help="extra args passed to mitmdump")
     pr.set_defaults(func=cmd_proxy)
 
     br = sub.add_parser("bridge", help="transport mode — requests go through the real client")
-    br.add_argument("domain", help="target domain to arm")
-    br.add_argument("-c", "--config", required=True)
+    br.add_argument("domain", nargs="?", default=None,
+                    help="optional for mobile: app host to show in the live log (default: all hosts); "
+                         "required for --via browser: the site to open")
+    br.add_argument("-c", "--config", required=True, help="engagement config, e.g. scope.yaml")
     br.add_argument("--via", choices=["mobile", "browser"], default="mobile",
                     help="mobile: through the app's OkHttp (needs --package); "
                          "browser: through a challenge-solved Chromium (web WAF)")
     br.add_argument("--package", help="mobile: app package / bundle id")
     br.add_argument("--device", help="mobile: device id (default first usb)")
-    br.add_argument("--port", type=int, default=8899)
-    br.add_argument("--bind", default="127.0.0.1")
+    br.add_argument("--port", type=int, default=8899, help="listen port (default 8899)")
+    br.add_argument("--bind", default="127.0.0.1",
+                    help="listen address (default 127.0.0.1; keep it local unless you need remote access)")
     br.add_argument("--mode", choices=["clean", "app"], default="clean",
                     help="mobile: clean=fresh OkHttp client; app=app's own client (cookie jar)")
     br.add_argument("--attach", action="store_true",
