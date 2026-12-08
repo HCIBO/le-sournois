@@ -42,22 +42,51 @@ Check your host Frida version with `frida --version`, then put the matching
 
 ## 3. Install
 
+System packages (Debian / Kali / Ubuntu):
+
 ```bash
-git clone <this-repo> le-sournois && cd le-sournois
-python3 -m venv .venv && . .venv/bin/activate
-pip install -e .
-playwright install chromium          # only if you use the browser transport
-(cd agent && npm install)            # builds the Frida agent's dependencies
+sudo apt install python3 python3-venv python3-pip nodejs npm adb
 ```
 
-Verify:
+Clone and install:
 
 ```bash
+git clone https://github.com/HCIBO/le-sournois.git
+cd le-sournois
+./install.sh
+```
+
+`install.sh` creates a virtualenv in `.venv`, upgrades pip, installs Le Sournois
+with its dependencies (including `pytest`) and builds the Frida agent. If a
+prerequisite is missing it stops and tells you which package to install.
+
+Activate the environment and verify:
+
+```bash
+source .venv/bin/activate
 le-sournois --version
 le-sournois devices
 ```
 
 `devices` should list your device, e.g. `[android-emulator] 127.0.0.1:5555 (Phone)`.
+
+**Every new terminal:** `cd` into the `le-sournois` folder and run
+`source .venv/bin/activate` before using `le-sournois`. Without activating, use
+`./sournois.sh <command>` instead (for example `./sournois.sh devices`).
+
+Browser transport only: `playwright install chromium`.
+
+Manual install, one line at a time (if you prefer not to use the script):
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+pip install -e ".[dev]"
+cd agent
+npm install
+cd ..
+```
 
 ---
 
@@ -213,6 +242,9 @@ A traffic log (JSONL, owner-only) is written next to `context_store`.
 | Symptom | Cause / fix |
 |---|---|
 | `refusing to start: set authorized: true` | `authorized` is not `true` in the config. |
+| `le-sournois: command not found` | The virtualenv is not active in this terminal. `cd le-sournois && source .venv/bin/activate`, or use `./sournois.sh <command>`. |
+| `error: externally-managed-environment` on `pip install` | pip ran outside the virtualenv (usually because `python3 -m venv` failed). Install `python3-venv`, then run `./install.sh`. |
+| `ensurepip is not available` / venv creation fails | `sudo apt install python3-venv`, then `./install.sh`. |
 | `refusing: cannot listen on 127.0.0.1:8899` | Another instance (often a previous bridge) holds the port. Stop it, or pass `--port <n>` and use that port in Burp. |
 | `refusing: <host> -> out-of-scope` | Host not matched by `scope.allow` (or hit `scope.deny`). |
 | `refusing: <host> -> resolves-to-internal-ip` | Host resolves to a private/loopback/metadata address. Use `allow_internal: true` only for internal engagements. |
@@ -226,11 +258,10 @@ A traffic log (JSONL, owner-only) is written next to `context_store`.
 
 ## 11. Device integration tests
 
-Install the test dependency once, then run against an app and host you are
-authorized to test:
+Run against an app and host you are authorized to test (`install.sh` already
+installed `pytest`):
 
 ```bash
-pip install -e ".[dev]"   # installs pytest
 LESOURNOIS_DEVICE=<adb-serial> \
 LESOURNOIS_PACKAGE=com.example.app \
 LESOURNOIS_HOST=api.example.com \

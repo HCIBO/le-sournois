@@ -35,17 +35,51 @@ passes the scope guard; nothing leaves the harness unless it is in scope.
 
 ## Install
 
-Requirements: Python 3.10+, Node.js 18+, a rooted Android device or emulator
-running `frida-server` (matching your host Frida version), and `adb`.
+Requirements: Python 3.10+, Node.js 18+, `adb`, and a rooted Android device or
+emulator running `frida-server` (matching your host Frida version).
+
+On Debian / Kali / Ubuntu, install the system packages first:
 
 ```bash
-git clone <this-repo> le-sournois && cd le-sournois
-python3 -m venv .venv && . .venv/bin/activate
-pip install -e .
-playwright install chromium
-(cd agent && npm install)
+sudo apt install python3 python3-venv python3-pip nodejs npm adb
+```
+
+Then:
+
+```bash
+git clone https://github.com/HCIBO/le-sournois.git
+cd le-sournois
+./install.sh
+source .venv/bin/activate
 le-sournois devices
 ```
+
+`install.sh` creates `.venv`, upgrades pip, installs Le Sournois with its
+dependencies and builds the Frida agent. It stops with a clear message if a
+prerequisite is missing.
+
+> **Open a new terminal?** Run `source .venv/bin/activate` again from the
+> `le-sournois` folder, otherwise you get `le-sournois: command not found`.
+> Without activating, `./sournois.sh <command>` works too.
+
+For the browser transport only: `playwright install chromium`.
+
+<details>
+<summary>Manual install (without install.sh)</summary>
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+pip install -e ".[dev]"
+cd agent
+npm install
+cd ..
+le-sournois devices
+```
+
+Run each line separately; if `python3 -m venv` fails, install `python3-venv` first.
+</details>
 
 ## Quick start (upstream proxy)
 
@@ -181,7 +215,7 @@ error detail when a request fails.
 ## Tests
 
 ```bash
-pip install -e ".[dev]"   # installs pytest
+source .venv/bin/activate
 python -m pytest -q
 ```
 
