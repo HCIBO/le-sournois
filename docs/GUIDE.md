@@ -50,7 +50,8 @@ Burp / ZAP / curl ──► Le Sournois ──(Frida RPC)──► app's own OkH
 
 | Requirement | Notes |
 |---|---|
-| Python 3.10+ | Linux: from your package manager. macOS: `brew install python` (the system `python3` is too old). |
+| Linux (incl. WSL2) or macOS | Intel and Apple Silicon Macs both work. Native Windows is not supported; use WSL2. |
+| Python 3.12+ | Linux: from your package manager. macOS: `brew install python@3.13` (the system `python3` is too old). 3.12, 3.13, 3.14 and 3.15 are supported. |
 | Node.js 18+ and npm | Builds the Frida agent. |
 | `adb` | Android platform tools. |
 | A rooted Android device or emulator | Genymotion, an AVD with root, or a rooted phone. |
@@ -72,7 +73,7 @@ sudo apt install python3 python3-venv python3-pip nodejs npm adb git
 macOS (with [Homebrew](https://brew.sh)):
 
 ```bash
-brew install python node git
+brew install python@3.13 node git
 brew install --cask android-platform-tools
 ```
 
@@ -89,10 +90,18 @@ cd le-sournois
 
 `install.sh`:
 
-- checks for Python 3.10+ and tells you what to install if it is missing;
+- refuses to run under `sudo` and checks that the folder and its caches belong
+  to you (a common leftover of an earlier `sudo` run), printing the fix if not;
+- picks a Python 3.12+ with the `venv` module (preferring 3.13, then 3.12, 3.14,
+  `python3`, 3.15) and checks for Node.js 18+;
+- recreates `.venv` if it is broken or was made with an unsupported Python;
 - creates a virtualenv in `.venv` and upgrades pip;
-- installs Le Sournois with its dependencies (including `pytest`);
-- installs the Frida agent's npm dependencies;
+- installs Le Sournois with its dependencies (including `pytest`) using only
+  prebuilt packages for the compiled dependencies, so no compiler or Rust
+  toolchain is needed (on Intel Macs this selects slightly older releases of
+  `cryptography` and `argon2-cffi-bindings` that still ship Intel builds);
+- installs the Frida agent's npm dependencies and builds the agent once, so a
+  problem shows up now rather than when you start a bridge;
 - links the `le-sournois` command into `~/.local/bin` and, if that folder is not
   on your `PATH` yet, adds it to your shell profile (`~/.zshrc`, `~/.bashrc`,
   `~/.bash_profile` or `~/.profile`).
@@ -106,10 +115,10 @@ le-sournois devices
 
 `le-sournois` now works from any folder, with no virtualenv activation.
 
-If the system `python3` on macOS is too old, point the script at Homebrew's:
+To force a specific Python:
 
 ```bash
-PYTHON="$(brew --prefix)/bin/python3" ./install.sh
+PYTHON=python3.13 ./install.sh
 ```
 
 ### 3.3 Update
@@ -128,7 +137,7 @@ Run each line separately:
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-pip install -e ".[dev]"
+pip install --config-settings editable_mode=compat --prefer-binary --only-binary cryptography,bcrypt,argon2-cffi-bindings,brotli,pylsqpack,mitmproxy-rs,mitmproxy-linux,mitmproxy-macos,pyyaml,cffi,markupsafe,greenlet,aioquic,frida,playwright,tornado,zstandard,backports-zstd -e ".[dev]"
 cd agent
 npm install
 cd ..
@@ -144,6 +153,7 @@ active (`source .venv/bin/activate` in every new terminal). Alternatively, run
 rm -f ~/.local/bin/le-sournois
 rm -rf le-sournois                 # the cloned folder, including .venv
 rm -rf ~/.le-sournois              # proxy certificates (see section 11)
+rm -rf ~/.cache/le-sournois        # built Frida agent
 ```
 
 Optionally remove the `export PATH="$HOME/.local/bin:$PATH"` line that
@@ -470,6 +480,7 @@ address, `400` malformed request, `413` body too large, `429` rate cap reached,
 | `<context_store folder>/burp-upstream.json` | Burp import file, written by `--upstream`. |
 | `<context_store>` (e.g. `.sournois/jar.json`) | Sessions captured by `acquire`. |
 | `~/.le-sournois/mitm/` | Certificates of the local upstream proxy. |
+| `~/.cache/le-sournois/` | The built Frida agent (rebuilt automatically when the agent or Frida changes). |
 | `~/.local/bin/le-sournois` | Command link created by `install.sh`. |
 
 The `context_store` folder and `~/.le-sournois` are created owner-only (`0700`),
@@ -511,14 +522,19 @@ Every transport goes through one scope guard:
 | `install.sh`: `do not run install.sh with sudo` | Run it as your normal user. |
 | `error: externally-managed-environment` | pip ran outside the virtualenv. Use `./install.sh`, or create and activate `.venv` first. |
 | `ensurepip is not available` / virtualenv creation fails | Debian/Kali/Ubuntu: `sudo apt install python3-venv`. macOS: `brew install python`. Then `./install.sh`. |
-| `Python 3.10+ required` (macOS) | `brew install python`, then `PYTHON="$(brew --prefix)/bin/python3" ./install.sh`. |
-| `npm not found` | Install Node.js (`sudo apt install nodejs npm` / `brew install node`), then `./install.sh`. |
+| `Rust not found` / `building cryptography` / `error: metadata-generation-failed` | pip tried to compile a dependency. Run `./install.sh` again: it installs prebuilt packages only. For a manual install, use the `pip install` line from section 3.4 exactly. |
+| `Permission denied` under `~/Library/Caches`, `~/.cache`, `~/.npm` or `~/.local` | Left over from an earlier `sudo` run. `install.sh` prints the exact `sudo chown -R ...` command; run it, then `./install.sh`. |
+| `Python 3.12+ with the venv module is required` | Linux: `sudo apt install python3 python3-venv`. macOS: `brew install python@3.13`. Then `./install.sh`. |
+| `Node.js 18+ is required` | Install a current Node.js (`sudo apt install nodejs npm` / `brew install node`). On older Debian/Ubuntu, use NodeSource or `nvm`. |
+| `the Frida agent did not build` | Delete `agent/node_modules` and run `./install.sh` again. |
+| `another le-sournois is earlier on your PATH` | An older copy is installed elsewhere; remove it, or call `~/.local/bin/le-sournois` directly. |
 
 ### Device and Frida
 
 | Symptom | Fix |
 |---|---|
-| `no devices` | Check `adb devices`; start the emulator or connect and authorize the phone. |
+| `no devices: adb is not installed` | Install adb (`sudo apt install adb` / `brew install --cask android-platform-tools`). |
+| `no devices: start the emulator ...` | Check `adb devices`; start the emulator or connect and authorize the phone. |
 | Frida version mismatch | Use the `frida-server` that matches `.venv/bin/frida --version` (section 4.2). |
 | `spawn`/`attach` fails on an emulator | Start `frida-server` detached (`setsid`) from a root shell. |
 | `<package> is not running — launch it on the device first` | With `--attach`, open the app on the device before starting the bridge. |

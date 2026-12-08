@@ -15,15 +15,25 @@ CACHE = Path(os.environ.get("SOURNOIS_CACHE", Path.home() / ".cache" / "le-sourn
 _DROP = {"host", "content-length", "user-agent", "cookie", "connection", "accept-encoding"}
 
 
+def _agent_key(src: Path) -> str:
+    import hashlib
+    import frida
+    h = hashlib.sha256()
+    for f in (src, AGENT_DIR / "package.json", AGENT_DIR / "package-lock.json"):
+        if f.exists():
+            h.update(f.read_bytes())
+    h.update(frida.__version__.encode())
+    return h.hexdigest()[:16]
+
+
 def build_agent(force: bool = False) -> str:
     import frida
     src = AGENT_DIR / "src" / "harvest.js"
-    out = CACHE / "harvest.bundle.js"
-    CACHE.mkdir(parents=True, exist_ok=True)
     if not (AGENT_DIR / "node_modules" / "frida-java-bridge").exists():
-        raise AcquireError(f"run `npm install` in {AGENT_DIR} first")
-    newest = max(f.stat().st_mtime for f in [src, AGENT_DIR / "package.json"])
-    if not force and out.exists() and out.stat().st_mtime >= newest:
+        raise AcquireError(f"run ./install.sh (or `npm install` in {AGENT_DIR}) first")
+    out = CACHE / f"harvest-{_agent_key(src)}.bundle.js"
+    CACHE.mkdir(parents=True, exist_ok=True)
+    if not force and out.exists():
         return out.read_text()
     diags = []
     c = frida.Compiler()

@@ -7,6 +7,7 @@ from http.server import HTTPServer
 from .config import load_config, ConfigError
 from . import waf
 from .bridge import make_handler
+from .acquire.base import friendly_error
 from .security import append_private
 
 _FETCH_JS = r"""
@@ -185,7 +186,7 @@ def serve_browser(args):
     except Exception as e:
         server.server_close()
         bridge.stop()
-        print(f"refusing: could not start the browser bridge — {e}", file=sys.stderr)
+        print(f"refusing: could not start the browser bridge — {friendly_error(e)}", file=sys.stderr)
         return 2
 
     print(f"\n[le-sournois] browser bridge on http://{addr[0]}:{addr[1]}", file=sys.stderr)

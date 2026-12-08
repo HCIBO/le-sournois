@@ -2,7 +2,7 @@
   <img src="docs/img/logo.svg" alt="Le Sournois" width="720">
 </p>
 
-Trusted-client-context harness for **authorized** mobile and web penetration testing. Version 0.4.2.
+Trusted-client-context harness for **authorized** mobile and web penetration testing. Version 0.4.3.
 
 On many engagements the target app talks to its API without trouble, while the
 same request sent from Burp or curl is rejected by the WAF or bot-manager in
@@ -35,8 +35,10 @@ passes the scope guard; nothing leaves the harness unless it is in scope.
 
 ## Install
 
-Requirements: Python 3.10+, Node.js 18+, `adb`, and a rooted Android device or
-emulator running `frida-server` (matching your host Frida version).
+Requirements: Linux (including WSL2) or macOS (Intel or Apple Silicon), Python
+3.12+, Node.js 18+, `adb`, and a rooted Android device or emulator running
+`frida-server` (matching your host Frida version). Native Windows is not
+supported; use WSL2.
 
 Install the system packages first. On Debian / Kali / Ubuntu:
 
@@ -47,7 +49,7 @@ sudo apt install python3 python3-venv python3-pip nodejs npm adb git
 On macOS (with [Homebrew](https://brew.sh)):
 
 ```bash
-brew install python node git
+brew install python@3.13 node git
 brew install --cask android-platform-tools
 ```
 
@@ -70,8 +72,8 @@ le-sournois devices
 `install.sh` creates `.venv`, installs Le Sournois with its dependencies, builds
 the Frida agent and links the command into `~/.local/bin` (adding it to your
 `PATH` if needed). It stops with a clear message if something is missing, or if
-the folder was cloned with `sudo`. On macOS, if it reports Python < 3.10, run
-`PYTHON="$(brew --prefix)/bin/python3" ./install.sh`.
+the folder was cloned with `sudo`. It picks a suitable Python 3.12+ by itself and
+installs only prebuilt packages, so no compiler or Rust toolchain is needed.
 
 Update: `git pull && ./install.sh`. Manual install, uninstall, device and
 `frida-server` setup: see the [Usage Guide](docs/GUIDE.md#3-install).

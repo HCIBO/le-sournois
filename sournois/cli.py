@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -10,6 +11,7 @@ from pathlib import Path
 from . import __version__
 from .config import load_config, ConfigError
 from .context import ContextStore
+from .acquire.base import AcquireError, friendly_error
 from . import device as D
 
 
@@ -20,7 +22,11 @@ def _store(cfg) -> ContextStore:
 def cmd_devices(args) -> int:
     devs = D.list_devices()
     if not devs:
-        print("no devices (adb: start an emulator or plug in; ios: trust + usbmuxd)")
+        if shutil.which("adb") is None:
+            print("no devices: adb is not installed or not on PATH "
+                  "(Debian/Kali/Ubuntu: sudo apt install adb; macOS: brew install --cask android-platform-tools)")
+        else:
+            print("no devices: start the emulator or connect and authorize the phone, then check `adb devices`")
         return 1
     for d in devs:
         print(d)
@@ -29,6 +35,7 @@ def cmd_devices(args) -> int:
 
 def cmd_acquire(args) -> int:
     cfg = load_config(args.config)
+    cfg.require_authorized()
     if not cfg.scope.allows(args.domain):
         print(f"refusing: {args.domain} is not in scope.allow of {args.config}", file=sys.stderr)
         return 2
@@ -73,7 +80,12 @@ def cmd_proxy(args) -> int:
         return 2
     addon = Path(__file__).resolve().parent / "proxy.py"
     env = dict(os.environ, SOURNOIS_CONFIG=str(Path(args.config).resolve()))
-    cmd = ["mitmdump", "-s", str(addon), "--listen-port", str(args.port)]
+    local = Path(sys.executable).parent / "mitmdump"
+    mitmdump = str(local) if local.exists() else shutil.which("mitmdump")
+    if not mitmdump:
+        print("mitmdump not found; run ./install.sh again", file=sys.stderr)
+        return 2
+    cmd = [mitmdump, "-s", str(addon), "--listen-port", str(args.port)]
     if args.extra:
         cmd += args.extra
     print(f"[le-sournois] upstream proxy on :{args.port} — point Burp/ZAP here. Ctrl-C to stop.")
@@ -171,6 +183,9 @@ def main(argv: list[str] | None = None) -> int:
         return args.func(args)
     except (ConfigError,) as e:
         print(f"config error: {e}", file=sys.stderr)
+        return 2
+    except AcquireError as e:
+        print(f"error: {friendly_error(e)}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:
         return 130

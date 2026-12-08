@@ -4,11 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "le-sournois"
-version = "0.4.2"
+version = "0.4.3"
 description = "Trusted-client-context harness for authorized mobile and web penetration testing"
 readme = "README.md"
 license = "MIT"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 dependencies = [
     "mitmproxy>=12",
     "frida>=17",

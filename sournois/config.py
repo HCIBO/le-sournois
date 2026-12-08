@@ -91,18 +91,48 @@ class Config:
 def load_config(path: str | Path) -> Config:
     p = Path(path)
     if not p.exists():
-        raise ConfigError(f"config not found: {p}")
-    data = yaml.safe_load(p.read_text()) or {}
-    sc = data.get("scope", {}) or {}
-    rl = data.get("rate", {}) or {}
+        raise ConfigError(f"config not found: {p} (copy scope.example.yaml or "
+                          f"scope.all-traffic.example.yaml to {p.name} first)")
+    try:
+        data = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError as e:
+        mark = getattr(e, "problem_mark", None)
+        where = f" (line {mark.line + 1}, column {mark.column + 1})" if mark else ""
+        raise ConfigError(f"{p} is not valid YAML{where}: {getattr(e, 'problem', None) or e}") from None
+    except (OSError, UnicodeDecodeError) as e:
+        raise ConfigError(f"cannot read {p}: {e}") from None
+    if not isinstance(data, dict):
+        raise ConfigError(f"{p}: expected keys such as `authorized:` and `scope:` at the top level")
+    sc = data.get("scope") or {}
+    rl = data.get("rate") or {}
+    if not isinstance(sc, dict):
+        raise ConfigError(f"{p}: `scope` must contain `allow:` and/or `deny:` lists")
+    if not isinstance(rl, dict):
+        raise ConfigError(f"{p}: `rate` must contain `per_host_rps:` and/or `global_rps:`")
+
+    def patterns(key):
+        v = sc.get(key) or []
+        if isinstance(v, str):
+            v = [v]
+        if not isinstance(v, list) or not all(isinstance(x, (str, int, float)) for x in v):
+            raise ConfigError(f"{p}: `scope.{key}` must be a list of host patterns, e.g. [\"*.example.com\"]")
+        return [str(x).strip() for x in v if str(x).strip()]
+
+    def number(key, default):
+        v = rl.get(key, default)
+        try:
+            f = float(v)
+        except (TypeError, ValueError):
+            raise ConfigError(f"{p}: `rate.{key}` must be a number (got {v!r})") from None
+        if f <= 0:
+            raise ConfigError(f"{p}: `rate.{key}` must be greater than 0")
+        return f
+
     return Config(
-        authorized=bool(data.get("authorized", False)),
-        engagement=str(data.get("engagement", "")),
-        scope=Scope(allow=list(sc.get("allow", []) or []), deny=list(sc.get("deny", []) or [])),
-        rate=RateLimiter(
-            per_host_rps=float(rl.get("per_host_rps", 5.0)),
-            global_rps=float(rl.get("global_rps", 20.0)),
-        ),
-        context_store=str(data.get("context_store", "")),
-        allow_internal=bool(data.get("allow_internal", False)),
+        authorized=data.get("authorized") is True,
+        engagement=str(data.get("engagement") or ""),
+        scope=Scope(allow=patterns("allow"), deny=patterns("deny")),
+        rate=RateLimiter(per_host_rps=number("per_host_rps", 5.0), global_rps=number("global_rps", 20.0)),
+        context_store=str(data.get("context_store") or ""),
+        allow_internal=data.get("allow_internal") is True,
     )

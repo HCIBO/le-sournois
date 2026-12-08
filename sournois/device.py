@@ -9,7 +9,8 @@ except Exception:
     frida = None
 
 def _android_kind(serial: str) -> str:
-    if serial.startswith("emulator-") or ":5555" in serial or serial.startswith("192.168.56."):
+    if (serial.startswith(("emulator-", "127.0.0.1:", "localhost:", "192.168.56."))
+            or serial.endswith(":5555")):
         return "android-emulator"
     return "android-physical"
 

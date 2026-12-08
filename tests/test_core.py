@@ -182,3 +182,93 @@ def test_upstream_without_domain_starts_and_arms_all_hosts(tmp_path, monkeypatch
                            attach=False, no_follow=False, burp_host=None, bind="127.0.0.1", port=0)
     assert U.serve_upstream(a) == 2
     assert seen["domain"] == "*"
+
+
+def _cfg(tmp_path, text):
+    p = tmp_path / "scope.yaml"
+    p.write_text(text)
+    return str(p)
+
+
+def test_config_reports_invalid_yaml_with_line(tmp_path):
+    import pytest
+    from sournois.config import ConfigError, load_config
+    with pytest.raises(ConfigError, match=r"not valid YAML \(line \d+"):
+        load_config(_cfg(tmp_path, "authorized: true\nscope: [\n"))
+
+
+def test_config_rejects_non_mapping_and_bad_types(tmp_path):
+    import pytest
+    from sournois.config import ConfigError, load_config
+    for text, msg in [("- a\n- b\n", "top level"),
+                      ("authorized: true\nscope: [a]\n", "scope"),
+                      ("authorized: true\nrate:\n  per_host_rps: fast\n", "must be a number"),
+                      ("authorized: true\nrate:\n  global_rps: 0\n", "greater than 0"),
+                      ("authorized: true\nscope:\n  allow:\n    - a: b\n", "list of host patterns")]:
+        with pytest.raises(ConfigError, match=msg):
+            load_config(_cfg(tmp_path, text))
+
+
+def test_config_authorized_must_be_real_true(tmp_path):
+    from sournois.config import load_config
+    assert not load_config(_cfg(tmp_path, 'authorized: "false"\n')).authorized
+    assert not load_config(_cfg(tmp_path, 'authorized: "true"\n')).authorized
+    assert load_config(_cfg(tmp_path, "authorized: true\n")).authorized
+
+
+def test_config_single_string_allow_is_accepted(tmp_path):
+    from sournois.config import load_config
+    cfg = load_config(_cfg(tmp_path, 'authorized: true\nscope:\n  allow: "*.example.com"\n'))
+    assert cfg.scope.allow == ["*.example.com"]
+
+
+def test_config_missing_file_explains_next_step(tmp_path):
+    import pytest
+    from sournois.config import ConfigError, load_config
+    with pytest.raises(ConfigError, match="scope.example.yaml"):
+        load_config(str(tmp_path / "scope.yaml"))
+
+
+def test_acquire_requires_authorization(tmp_path, capsys):
+    from sournois.cli import main
+    assert main(["acquire", "browser", "example.com", "-c", _cfg(tmp_path, 'engagement: "x"\n')]) == 2
+    assert "authorized: true" in capsys.readouterr().err
+
+
+def test_proxy_uses_mitmdump_from_the_venv(tmp_path, monkeypatch):
+    import subprocess
+    import sys
+    from pathlib import Path
+    from sournois import cli
+    seen = {}
+    monkeypatch.setattr(subprocess, "call", lambda cmd, env=None: seen.setdefault("cmd", cmd) and 0)
+    monkeypatch.setenv("PATH", "/nonexistent")
+    cfg = _cfg(tmp_path, 'authorized: true\nengagement: "x"\n')
+    cli.main(["proxy", "-c", cfg])
+    expected = Path(sys.executable).parent / "mitmdump"
+    if expected.exists():
+        assert seen["cmd"][0] == str(expected)
+
+
+def test_friendly_error_for_missing_chromium():
+    from sournois.acquire.base import friendly_error
+    msg = friendly_error(Exception("Executable doesn't exist at /x/chrome"))
+    assert "install chromium" in msg
+
+
+def test_device_kind_labels_local_emulators():
+    from sournois.device import _android_kind
+    assert _android_kind("127.0.0.1:6555") == "android-emulator"
+    assert _android_kind("emulator-5554") == "android-emulator"
+    assert _android_kind("R58M12345") == "android-physical"
+
+
+def test_agent_cache_key_changes_with_content(tmp_path, monkeypatch):
+    import pytest
+    pytest.importorskip("frida")
+    from sournois.acquire import mobile as M
+    src = tmp_path / "harvest.js"
+    src.write_text("a")
+    k1 = M._agent_key(src)
+    src.write_text("b")
+    assert M._agent_key(src) != k1

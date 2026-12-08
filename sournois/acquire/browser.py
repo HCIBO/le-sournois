@@ -18,7 +18,7 @@ class BrowserAcquirer(Acquirer):
         try:
             from playwright.sync_api import sync_playwright
         except Exception as e:
-            raise AcquireError("playwright not installed — pip install playwright && playwright install chromium") from e
+            raise AcquireError("playwright not installed — run ./install.sh again") from e
 
         target = url or f"https://{domain}/"
         if urlparse(target).hostname is None:
